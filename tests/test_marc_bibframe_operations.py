@@ -395,7 +395,10 @@ def test_jobs_list_tolerates_runs_without_toolbox_conf(
 
 
 def test_job_shows_state_options_and_available_reports(
-    signed_in_client: TestClient, reports_dir: pathlib.Path, dag_runs: FakeDagRuns
+    signed_in_client: TestClient,
+    reports_dir: pathlib.Path,
+    dag_runs: FakeDagRuns,
+    root_path: str,
 ) -> None:
     dag_runs.add(
         RUN,
@@ -421,7 +424,12 @@ def test_job_shows_state_options_and_available_reports(
         "queued_at": None,
         "started_at": None,
         "ended_at": None,
-        "reports": ["import"],
+        "reports": [
+            {
+                "name": "import",
+                "href": f"{root_path}/graph-toolbox{BASE}/jobs/{RUN}/reports/import",
+            }
+        ],
     }
     [(name, (dag_id, run_id), kwargs)] = dag_runs.calls
     assert (name, dag_id, run_id) == ("get_dag_run", "marc_loader", RUN)
@@ -434,6 +442,26 @@ def test_a_run_without_toolbox_options_has_none(
     dag_runs.add(RUN, user_uid=USER, marc_file="/x.mrc", ingest=True)
 
     assert signed_in_client.get(f"{BASE}/jobs/{RUN}").json()["options"] is None
+
+
+def test_a_report_link_downloads_the_report(
+    signed_in_client: TestClient,
+    reports_dir: pathlib.Path,
+    dag_runs: FakeDagRuns,
+    root_path: str,
+) -> None:
+    dag_runs.add(RUN, "success", user_uid=USER, **OPTIONS)
+    _report(reports_dir, "import.csv", "status\ncreated\n")
+    _report(reports_dir, "duplicates.csv", "uri\n")
+
+    reports = signed_in_client.get(f"{BASE}/jobs/{RUN}").json()["reports"]
+
+    assert [report["name"] for report in reports] == ["import", "duplicates"]
+    for report in reports:
+        # The test client talks to the app itself, below Airflow and the mount.
+        path = report["href"].removeprefix(f"{root_path}/graph-toolbox")
+        assert signed_in_client.get(path).status_code == 200
+    assert signed_in_client.get(path).text == "uri\n"
 
 
 def test_anyone_can_see_another_users_job_and_its_reports(

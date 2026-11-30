@@ -141,11 +141,7 @@
           },
           "reports": {
             "items": {
-              "enum": [
-                "import",
-                "duplicates"
-              ],
-              "type": "string"
+              "$ref": "#/components/schemas/Report"
             },
             "title": "Reports",
             "type": "array"
@@ -327,6 +323,29 @@
           "dry_run"
         ],
         "title": "MarcJobSettings",
+        "type": "object"
+      },
+      "Report": {
+        "description": "A report the DAG has written, and where to download it.",
+        "properties": {
+          "href": {
+            "title": "Href",
+            "type": "string"
+          },
+          "name": {
+            "enum": [
+              "import",
+              "duplicates"
+            ],
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "href"
+        ],
+        "title": "Report",
         "type": "object"
       },
       "ToolboxConfig": {

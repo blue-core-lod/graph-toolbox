@@ -27,7 +27,9 @@ import re
 import uuid
 from datetime import UTC, datetime
 from typing import Any, Literal
+from urllib.parse import quote
 
+import bluecore_airflow_common as common
 from airflow_client.client import (
     DagRunApi,
     DagRunMutableStates,
@@ -115,6 +117,14 @@ class Upload(BaseModel):
     preview_marcxml: str
 
 
+class Report(BaseModel):
+    """A report the DAG has written, and where to download it."""
+
+    name: ReportName
+    # The download route's path, with Airflow's root path and the mount point.
+    href: str
+
+
 class JobSubmitted(BaseModel):
     """A DAG run that has been started, and the state Airflow gave it."""
 
@@ -138,8 +148,8 @@ class Job(BaseModel):
     queued_at: datetime | None
     started_at: datetime | None
     ended_at: datetime | None
-    # The reports that can be downloaded now, from /jobs/{job_id}/reports/{name}.
-    reports: list[ReportName]
+    # The reports that can be downloaded now.
+    reports: list[Report]
 
 
 class JobList(BaseModel):
@@ -319,6 +329,14 @@ def _conf_value[T](conf: dict[str, Any], name: str, kind: type[T]) -> T | None:
     return value
 
 
+def report_href(job_id: str, name: ReportName) -> str:
+    """Where a run's report downloads from, as a browser on the Toolbox reaches it."""
+    return (
+        f"{common.airflow_root_path()}{deps.URL_PREFIX}{router.prefix}"
+        f"/jobs/{quote(job_id, safe='')}/reports/{name}"
+    )
+
+
 def job(run: DAGRunResponse) -> Job:
     """What the UI is told about a run."""
     conf = run.conf or {}
@@ -340,7 +358,7 @@ def job(run: DAGRunResponse) -> Job:
         started_at=run.start_date,
         ended_at=run.end_date,
         reports=[
-            name
+            Report(name=name, href=report_href(run.dag_run_id, name))
             for name, filename in REPORT_FILES.items()
             if (directory / filename).is_file()
         ],

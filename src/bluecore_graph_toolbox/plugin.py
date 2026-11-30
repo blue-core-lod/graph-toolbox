@@ -31,7 +31,7 @@ from bluecore_airflow_common.integration.errors import install_error_handler
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.responses import HTMLResponse
 
-from bluecore_graph_toolbox import __version__, api
+from bluecore_graph_toolbox import __version__, api, deps
 
 PLUGIN_NAME = "bluecore_graph_toolbox"
 TITLE = "Blue Core Graph Toolbox"
@@ -42,7 +42,7 @@ NAV_LABEL = "Toolbox"
 # Where the FastAPI app is mounted on the Airflow API server, and the path the
 # Airflow UI uses for the iframe that wraps it. The route must be unique across
 # plugins, or Airflow drops the view.
-URL_PREFIX = "/graph-toolbox"
+URL_PREFIX = deps.URL_PREFIX
 URL_ROUTE = "graph-toolbox"
 
 PACKAGE_DIR = pathlib.Path(__file__).parent

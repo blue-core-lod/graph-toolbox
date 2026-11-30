@@ -194,8 +194,13 @@ A page holds `limit` jobs (default 25, at most 100); pass `next_cursor` back
 as `cursor` for the next page, until it's `null`. The same users can open any
 run with `GET /jobs/{job_id}` and download its reports. Only the user whose
 `user_uid` started a run, and users with the `bluecore_admin` realm role, can
-cancel it; anyone else gets a 403. Cancelling marks a queued or running run failed, which stops its remaining
-tasks, and returns the state Airflow then reports. Batches that finished
+cancel it; anyone else gets a 403. Each of a job's `reports` is
+`{"name", "href"}`, where `href` is the download link with Airflow's root
+path and the mount point in front, e.g.
+`/workflows/graph-toolbox/marc-bibframe-operations/jobs/<job_id>/reports/import`;
+a report is listed only once the DAG has written it. Cancelling marks a
+queued or running run failed, which stops its remaining tasks, and returns the
+state Airflow then reports. Batches that finished
 before the cancel keep what they did: nothing is undone. A finished run is
 returned unchanged. Cancelling before submission is just `DELETE`ing the
 upload.

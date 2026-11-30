@@ -30,6 +30,10 @@ USER_AGENT = f"bluecore-graph-toolbox/{__version__}"
 # Uploads are staged under $BLUECORE_UPLOADS_DIR/<PLUGIN_SLUG>/<user>/.
 PLUGIN_SLUG = "graph-toolbox"
 
+# Where the FastAPI app is mounted on the Airflow API server. Links the API
+# returns start with Airflow's root path and then this.
+URL_PREFIX = "/graph-toolbox"
+
 # The only DAGs the Toolbox starts, reads or cancels. Any other dag_id in a
 # job route is a 404, so the routes can't be used to reach other DAGs.
 BULK_UPDATE_DAG, MARC_DAG = "bulk_update", "marc_loader"
