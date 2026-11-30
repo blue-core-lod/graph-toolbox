@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import pathlib
 from types import ModuleType
 
@@ -62,7 +63,12 @@ def test_upload_reports_counts_batches_and_a_preview(
     preview = ET.fromstring(body["preview_marcxml"].encode())
     assert len(preview.findall("marc:record", NS)) == 10
     suffix = pathlib.PurePath(filename).suffix
-    assert _user_files(uploads_dir) == [f"{body['upload_id']}{suffix}"]
+    assert _user_files(uploads_dir) == [
+        f"{body['upload_id']}.json",
+        f"{body['upload_id']}{suffix}",
+    ]
+    info = json.loads((routes.user_dir(USER) / f"{body['upload_id']}.json").read_text())
+    assert info == {"filename": filename, "record_count": 1001}
 
 
 def test_a_thousand_records_is_one_batch(
@@ -151,7 +157,7 @@ def test_another_users_upload_is_not_found(
         signed_in_client.get(f"{BASE}/uploads/{upload_id}/marcxml").status_code == 404
     )
     assert signed_in_client.delete(f"{BASE}/uploads/{upload_id}").status_code == 404
-    assert len(_user_files(uploads_dir)) == 1
+    assert len(_user_files(uploads_dir)) == 2
 
 
 @pytest.mark.parametrize(
@@ -193,12 +199,29 @@ def test_submit_starts_a_dag_run_with_the_conf_contract(
     assert body.conf == {
         "user_uid": USER,
         "marc_file": str(routes.user_dir(USER) / f"{upload_id}.mrc"),
+        "filename": "records.mrc",
+        "record_count": 1,
         "batch_size": 1000,
         "duplicate_policy": "skip_report",
         "duplicate_report": True,
         "export_to_lsp": False,
         "dry_run": True,
     }
+
+
+def test_an_upload_without_its_info_still_submits(
+    signed_in_client: TestClient, uploads_dir: pathlib.Path, dag_runs: FakeDagRuns
+) -> None:
+    upload_id = _upload(signed_in_client, mrc(1))["upload_id"]
+    (routes.user_dir(USER) / f"{upload_id}.json").unlink()
+
+    response = signed_in_client.post(
+        f"{BASE}/jobs", json={**JOB, "upload_id": upload_id}
+    )
+
+    assert response.status_code == 201
+    [(_, (_, body), _)] = dag_runs.calls
+    assert (body.conf["filename"], body.conf["record_count"]) == (None, None)
 
 
 def test_each_submission_is_a_new_run(
@@ -360,17 +383,29 @@ def test_jobs_list_limit_is_checked(
 def test_jobs_list_tolerates_runs_without_toolbox_conf(
     signed_in_client: TestClient, reports_dir: pathlib.Path, dag_runs: FakeDagRuns
 ) -> None:
-    dag_runs.add("toolbox__1", user_uid=7, marc_file="/x.mrc")
+    dag_runs.add(
+        "toolbox__1", user_uid=7, marc_file="/x.mrc", filename=1, record_count="3"
+    )
 
     [listed] = signed_in_client.get(f"{BASE}/jobs").json()["jobs"]
 
-    assert (listed["user_uid"], listed["options"]) == (None, None)
+    assert [listed[k] for k in ("user_uid", "filename", "record_count", "options")] == [
+        None
+    ] * 4
 
 
 def test_job_shows_state_options_and_available_reports(
     signed_in_client: TestClient, reports_dir: pathlib.Path, dag_runs: FakeDagRuns
 ) -> None:
-    dag_runs.add(RUN, "success", user_uid=USER, marc_file="/x.mrc", **OPTIONS)
+    dag_runs.add(
+        RUN,
+        "success",
+        user_uid=USER,
+        marc_file="/x.mrc",
+        filename="records.mrc",
+        record_count=3,
+        **OPTIONS,
+    )
     _report(reports_dir, "import.csv")
 
     response = signed_in_client.get(f"{BASE}/jobs/{RUN}")
@@ -379,6 +414,8 @@ def test_job_shows_state_options_and_available_reports(
     assert response.json() == {
         "job_id": RUN,
         "user_uid": USER,
+        "filename": "records.mrc",
+        "record_count": 3,
         "state": "success",
         "options": OPTIONS,
         "queued_at": None,
@@ -399,31 +436,38 @@ def test_a_run_without_toolbox_options_has_none(
     assert signed_in_client.get(f"{BASE}/jobs/{RUN}").json()["options"] is None
 
 
-def test_another_users_job_is_not_found(
+def test_anyone_can_see_another_users_job_and_its_reports(
     signed_in_client: TestClient, reports_dir: pathlib.Path, dag_runs: FakeDagRuns
 ) -> None:
     dag_runs.add(RUN, user_uid="someone-else", **OPTIONS)
     _report(reports_dir, "import.csv")
 
-    for method, path in [
-        ("get", f"/jobs/{RUN}"),
-        ("post", f"/jobs/{RUN}/cancel"),
-        ("get", f"/jobs/{RUN}/reports/import"),
-    ]:
-        assert signed_in_client.request(method, f"{BASE}{path}").status_code == 404
-    assert [call[0] for call in dag_runs.calls] == ["get_dag_run"] * 3
+    job = signed_in_client.get(f"{BASE}/jobs/{RUN}")
+    report = signed_in_client.get(f"{BASE}/jobs/{RUN}/reports/import")
+
+    assert job.status_code == 200
+    assert job.json()["user_uid"] == "someone-else"
+    assert report.status_code == 200
+
+
+@pytest.mark.parametrize("owner", [{"user_uid": "someone-else"}, {}])
+def test_only_the_owner_can_cancel(
+    signed_in_client: TestClient,
+    reports_dir: pathlib.Path,
+    dag_runs: FakeDagRuns,
+    owner: dict,
+) -> None:
+    dag_runs.add(RUN, **owner, **OPTIONS)
+
+    response = signed_in_client.post(f"{BASE}/jobs/{RUN}/cancel")
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "forbidden"
+    assert [call[0] for call in dag_runs.calls] == ["get_dag_run"]
     assert dag_runs.runs[RUN].state == "running"
 
 
-def test_a_run_with_no_owner_is_not_found(
-    signed_in_client: TestClient, reports_dir: pathlib.Path, dag_runs: FakeDagRuns
-) -> None:
-    dag_runs.add(RUN, **OPTIONS)
-
-    assert signed_in_client.get(f"{BASE}/jobs/{RUN}").status_code == 404
-
-
-def test_admins_see_and_cancel_other_users_jobs(
+def test_admins_cancel_other_users_jobs(
     plugin: ModuleType,
     signed_in_client: TestClient,
     reports_dir: pathlib.Path,

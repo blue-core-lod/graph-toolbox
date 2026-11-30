@@ -2,7 +2,9 @@
 
 An upload is binary MARC21 (``.mrc``) or MARC XML (``.xml``). Which one it is
 comes from its content, and the suffix has to agree. Records are read one at a
-time, so a large file is never held in memory.
+time, so a large file is never held in memory. As the DAG does, binary MARC may
+end with line ends or a ^Z after the last record, and MARC XML records may be
+in any namespace or none.
 
 Conversion to BIBFRAME is the DAG's job, with marc-bibframe. This module only
 gets the file into the MARC XML the DAG and the preview both start from.
@@ -12,6 +14,7 @@ from __future__ import annotations
 
 import pathlib
 from collections.abc import Iterator
+from typing import BinaryIO
 
 import lxml.etree as ET
 import pymarc
@@ -26,9 +29,13 @@ COLLECTION_OPEN = (
 COLLECTION_CLOSE = b"</collection>\n"
 PREVIEW_RECORDS = 10
 
-_RECORD = f"{{{MARCXML_NS}}}record"
-_LEADER = f"{{{MARCXML_NS}}}leader"
+# Any namespace or none, as the DAG reads them.
+_RECORD = "{*}record"
+_LEADER = "{*}leader"
 _SNIFF_BYTES = 1024
+# What some exports leave after the last binary record: spaces, line ends and
+# a DOS end-of-file ^Z.
+_TRAILER = b" \t\r\n\x1a"
 
 
 class InvalidMarc(InvalidInput):
@@ -75,10 +82,26 @@ def _binary_records(path: pathlib.Path) -> Iterator[bytes]:
         reader = pymarc.MARCReader(handle, to_unicode=True)
         for position, record in enumerate(reader, start=1):
             if record is None:
+                if _only_trailer(reader.current_chunk, handle):
+                    return
                 raise InvalidMarc(
                     f"{path.name}: {reader.current_exception!r}", position
                 )
             yield record_to_xml(record, namespace=False)
+
+
+def _only_trailer(chunk: bytes, handle: BinaryIO) -> bool:
+    """Whether what pymarc couldn't read, and the rest of the file, is only _TRAILER
+
+    The rest is checked too, so a run of spaces between records can't end the
+    file early and drop the records after it.
+    """
+    if chunk.strip(_TRAILER):
+        return False
+    while block := handle.read(64 * 1024):
+        if block.strip(_TRAILER):
+            return False
+    return True
 
 
 def _xml_records(path: pathlib.Path) -> Iterator[bytes]:

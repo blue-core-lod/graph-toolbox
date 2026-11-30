@@ -14,9 +14,9 @@ Relative to ``/marc-bibframe-operations``:
 Uploads are kept on the shared uploads volume under the signed-in user's own
 directory, so one user's upload IDs mean nothing to another. Jobs are DAG runs,
 started and read only through the Airflow REST API as the signed-in user.
-Anyone signed in can list every run; a run's details, cancelling it and its
-reports are only for the user who started it and for admins, and to anyone
-else the run doesn't exist.
+Anyone signed in whom Airflow lets read the DAG's runs can list every run,
+see its details and download its reports, since catalogers want to know about
+each other's loads. Only the user who started a run, and admins, can cancel it.
 """
 
 from __future__ import annotations
@@ -37,12 +37,12 @@ from airflow_client.client import (
     TriggerDAGRunPostBody,
 )
 from bluecore_airflow_common.integration import reports, uploads
-from bluecore_airflow_common.integration.errors import NotFound
+from bluecore_airflow_common.integration.errors import Forbidden, NotFound
 from bluecore_airflow_common.integration.reports import safe_parts
 from bluecore_airflow_common.integration.settings import BlueCoreSettings
 from fastapi import APIRouter, Query, Response, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from bluecore_graph_toolbox import deps
 from bluecore_graph_toolbox.marc_bibframe_operations import marc
@@ -95,6 +95,13 @@ MAX_JOBS_PAGE = 100
 UNFINISHED = frozenset({DagRunState.QUEUED, DagRunState.RUNNING})
 
 
+class UploadInfo(BaseModel):
+    """What's kept about an upload beside it, as ``<upload_id>.json``, for jobs."""
+
+    filename: str
+    record_count: int
+
+
 class Upload(BaseModel):
     """A stored upload: what was read from it, and its first records."""
 
@@ -121,6 +128,9 @@ class Job(BaseModel):
     job_id: str
     # The Keycloak subject of the user who started it, if it's recorded.
     user_uid: str | None
+    # The uploaded file's name and how many records it has, if they're recorded.
+    filename: str | None
+    record_count: int | None
     state: str
     # The options the run was started with, or none for a run the Toolbox
     # didn't start.
@@ -143,6 +153,11 @@ class JobList(BaseModel):
 def user_dir(user_uid: str) -> pathlib.Path:
     """Where stage_upload keeps this user's uploads."""
     return uploads.uploads_dir().joinpath(*safe_parts(deps.PLUGIN_SLUG, user_uid))
+
+
+def info_path(upload: pathlib.Path) -> pathlib.Path:
+    """Where an upload's UploadInfo is kept."""
+    return upload.with_suffix(".json")
 
 
 def find_upload(user_uid: str, upload_id: str) -> pathlib.Path:
@@ -173,8 +188,11 @@ def create_upload(file: UploadFile, user_uid: deps.UserUid) -> Upload:
     )
     try:
         count, preview = marc.summarize(path)
+        info = UploadInfo(filename=filename, record_count=count)
+        info_path(path).write_text(info.model_dump_json())
     except BaseException:
         path.unlink(missing_ok=True)
+        info_path(path).unlink(missing_ok=True)
         raise
     return Upload(
         upload_id=path.stem,
@@ -204,7 +222,9 @@ def download_marcxml(upload_id: str, user_uid: deps.UserUid) -> StreamingRespons
 @router.delete("/uploads/{upload_id}", status_code=204)
 def delete_upload(upload_id: str, user_uid: deps.UserUid) -> Response:
     """Remove an upload, for a job the user decided not to submit."""
-    find_upload(user_uid, upload_id).unlink(missing_ok=True)
+    path = find_upload(user_uid, upload_id)
+    path.unlink(missing_ok=True)
+    info_path(path).unlink(missing_ok=True)
     return Response(status_code=204)
 
 
@@ -214,11 +234,18 @@ def job_conf(
     """The ``conf`` a ``marc_loader`` run is started with.
 
     This is the contract with the DAG in bluecore-workflows. ``user_uid`` is
-    also what the job routes check ownership against.
+    also what cancelling checks ownership against. ``filename`` and
+    ``record_count`` are for listing jobs; the DAG doesn't need them.
     """
+    try:
+        info = UploadInfo.model_validate_json(info_path(marc_file).read_bytes())
+    except (OSError, ValidationError):
+        info = None
     return {
         "user_uid": user_uid,
         "marc_file": str(marc_file),
+        "filename": info.filename if info else None,
+        "record_count": info.record_count if info else None,
         "batch_size": deps.BATCH_SIZE,
         **job.settings().model_dump(),
     }
@@ -252,6 +279,18 @@ def submit_job(
     return JobSubmitted(job_id=run.dag_run_id, state=str(run.state.value))
 
 
+def marc_run(
+    job_id: str, dag_runs: DagRunApi, settings: BlueCoreSettings
+) -> DAGRunResponse:
+    """The run, which Airflow returns only if the caller may read it.
+
+    Airflow's 404 for a run it doesn't have comes back as NotFound.
+    """
+    return dag_runs.get_dag_run(
+        deps.MARC_DAG, job_id, _request_timeout=settings.request_timeout
+    )
+
+
 def owned_run(
     job_id: str,
     user_uid: str,
@@ -262,16 +301,22 @@ def owned_run(
     """The run, if the caller started it or is an admin.
 
     Raises:
-        NotFound: if there's no such run, or it isn't the caller's to see.
+        Forbidden: if the run isn't the caller's to change.
     """
-    run = dag_runs.get_dag_run(
-        deps.MARC_DAG, job_id, _request_timeout=settings.request_timeout
-    )
+    run = marc_run(job_id, dag_runs, settings)
     if not reports.owner_matches(
         run.conf, user_uid, roles=roles, admin_roles=deps.ADMIN_ROLES
     ):
-        raise NotFound(f"run {job_id!r} is not this user's")
+        raise Forbidden(f"run {job_id!r} is not this user's")
     return run
+
+
+def _conf_value[T](conf: dict[str, Any], name: str, kind: type[T]) -> T | None:
+    """A conf value of the given type, or none if it's missing or another type."""
+    value = conf.get(name)
+    if isinstance(value, bool) or not isinstance(value, kind):
+        return None
+    return value
 
 
 def job(run: DAGRunResponse) -> Job:
@@ -283,11 +328,12 @@ def job(run: DAGRunResponse) -> Job:
         )
     except ValueError:
         options = None
-    user_uid = conf.get("user_uid")
     directory = reports.run_dir(deps.MARC_DAG, run.dag_run_id)
     return Job(
         job_id=run.dag_run_id,
-        user_uid=user_uid if isinstance(user_uid, str) else None,
+        user_uid=_conf_value(conf, "user_uid", str),
+        filename=_conf_value(conf, "filename", str),
+        record_count=_conf_value(conf, "record_count", int),
         state=str(run.state.value),
         options=options,
         queued_at=run.queued_at,
@@ -308,10 +354,7 @@ def list_jobs(
     limit: int = Query(25, ge=1, le=MAX_JOBS_PAGE),
     cursor: str = "",
 ) -> JobList:
-    """The runs the Toolbox has started, newest first, a page at a time.
-
-    Read only: opening, cancelling and downloading still check ownership.
-    """
+    """The runs the Toolbox has started, newest first, a page at a time."""
     page = dag_runs.get_dag_runs(
         deps.MARC_DAG,
         run_id_prefix_pattern=JOB_ID_PREFIX,
@@ -326,15 +369,9 @@ def list_jobs(
 
 
 @router.get("/jobs/{job_id}")
-def get_job(
-    job_id: str,
-    user_uid: deps.UserUid,
-    roles: deps.UserRoles,
-    dag_runs: deps.DagRuns,
-    settings: deps.Settings,
-) -> Job:
+def get_job(job_id: str, dag_runs: deps.DagRuns, settings: deps.Settings) -> Job:
     """A run's state and the reports it has written so far."""
-    return job(owned_run(job_id, user_uid, roles, dag_runs, settings))
+    return job(marc_run(job_id, dag_runs, settings))
 
 
 @router.post("/jobs/{job_id}/cancel")
@@ -370,13 +407,11 @@ def cancel_job(
 def download_report(
     job_id: str,
     name: ReportName,
-    user_uid: deps.UserUid,
-    roles: deps.UserRoles,
     dag_runs: deps.DagRuns,
     settings: deps.Settings,
 ) -> FileResponse:
     """One of a run's reports, once the DAG has written it."""
-    run = owned_run(job_id, user_uid, roles, dag_runs, settings)
+    run = marc_run(job_id, dag_runs, settings)
     path = reports.run_dir(deps.MARC_DAG, run.dag_run_id) / REPORT_FILES[name]
     if not path.is_file():
         raise NotFound(f"run {job_id!r} has no {name} report yet")

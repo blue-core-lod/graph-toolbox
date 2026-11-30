@@ -91,6 +91,17 @@
             ],
             "title": "Ended At"
           },
+          "filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filename"
+          },
           "job_id": {
             "title": "Job Id",
             "type": "string"
@@ -116,6 +127,17 @@
               }
             ],
             "title": "Queued At"
+          },
+          "record_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Record Count"
           },
           "reports": {
             "items": {
@@ -159,6 +181,8 @@
         "required": [
           "job_id",
           "user_uid",
+          "filename",
+          "record_count",
           "state",
           "options",
           "queued_at",
@@ -551,7 +575,7 @@
     },
     "/marc-bibframe-operations/jobs": {
       "get": {
-        "description": "The runs the Toolbox has started, newest first, a page at a time.\n\nRead only: opening, cancelling and downloading still check ownership.",
+        "description": "The runs the Toolbox has started, newest first, a page at a time.",
         "operationId": "list_jobs_marc_bibframe_operations_jobs_get",
         "parameters": [
           {

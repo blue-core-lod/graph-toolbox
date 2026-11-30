@@ -123,21 +123,21 @@ Airflow REST API as the signed-in user. Relative to
 | `DELETE /uploads/{upload_id}` | Drop an upload that won't be submitted |
 | `GET /jobs?limit=&cursor=` | Runs the Toolbox started, newest first: `{"jobs": [job, …], "next_cursor"}` |
 | `POST /jobs` | Start a run on an upload. Returns `{"job_id", "state"}` |
-| `GET /jobs/{job_id}` | `{"job_id", "user_uid", "state", "options", "queued_at", "started_at", "ended_at", "reports"}` |
+| `GET /jobs/{job_id}` | `{"job_id", "user_uid", "filename", "record_count", "state", "options", "queued_at", "started_at", "ended_at", "reports"}` |
 | `POST /jobs/{job_id}/cancel` | Stop a queued or running run; returns the job as above |
 | `GET /jobs/{job_id}/reports/{import\|duplicates}` | Download a report as CSV |
 
-[`examples/marc-bibframe.sh`](examples/marc-bibframe.sh) runs through all of
-them with curl.
-
 **Uploads.** Binary MARC21 (`.mrc`) or MARC XML (`.xml`), up to 512 MiB.
 Which one a file is comes from its content, and it has to match the suffix.
-Every record is read before the upload is accepted; if one can't be, the
+As the DAG allows, binary MARC may end with line ends or a `^Z` after the last
+record, and MARC XML records may be in any namespace or none. Every record is
+read before the upload is accepted; if one can't be, the
 upload is refused with a 422 naming that record's position, and nothing is
 kept. The preview is the first ten records. `batch_count` is how many runs of
 at most 1,000 records the DAG will make. Uploads are kept under the user's own
 directory on the uploads volume, so another user's `upload_id` is a 404.
-The Toolbox never removes an upload on its own; it stays until it's
+Beside each upload, `<upload_id>.json` keeps its filename and record count for
+the job. The Toolbox never removes an upload on its own; it stays until it's
 `DELETE`d. How long uploads and reports are kept hasn't been decided yet.
 
 **Options.** `POST /jobs` takes:
@@ -165,6 +165,8 @@ upload.
 {
   "user_uid": "the Keycloak subject of the user who submitted it",
   "marc_file": "/opt/airflow/uploads/graph-toolbox/<user>/<upload_id>.mrc",
+  "filename": "the uploaded file's name",
+  "record_count": 1001,
   "batch_size": 1000,
   "duplicate_policy": "skip_report",
   "duplicate_report": true,
@@ -173,7 +175,8 @@ upload.
 }
 ```
 
-The DAG is expected to write `import.csv` (always) and `duplicates.csv` (when
+`filename` and `record_count` are for showing jobs; the DAG doesn't need
+them. The DAG is expected to write `import.csv` (always) and `duplicates.csv` (when
 `duplicate_report` is set) to `reports/marc_loader/<run_id>/` on the
 reports volume. How long reports are kept is up to bluecore-workflows. The
 DAG's side of this contract is
@@ -186,12 +189,12 @@ Toolbox runs, as well as in the workers.
 
 **Jobs.** `GET /jobs` lists every run the Toolbox started (run IDs beginning
 `toolbox__`), whoever started it, to anyone signed in whom Airflow lets read
-`marc_loader` runs. It's read only. A page holds `limit` jobs (default
-25, at most 100); pass `next_cursor` back as `cursor` for the next page, until
-it's `null`. Opening a run with `GET /jobs/{job_id}`, cancelling it and
-downloading its reports are only for the user whose `user_uid` started it and
-users with the `bluecore_admin` realm role; to anyone else it's a 404.
-Cancelling marks a queued or running run failed, which stops its remaining
+`marc_loader` runs, since catalogers want to know about each other's loads.
+A page holds `limit` jobs (default 25, at most 100); pass `next_cursor` back
+as `cursor` for the next page, until it's `null`. The same users can open any
+run with `GET /jobs/{job_id}` and download its reports. Only the user whose
+`user_uid` started a run, and users with the `bluecore_admin` realm role, can
+cancel it; anyone else gets a 403. Cancelling marks a queued or running run failed, which stops its remaining
 tasks, and returns the state Airflow then reports. Batches that finished
 before the cancel keep what they did: nothing is undone. A finished run is
 returned unchanged. Cancelling before submission is just `DELETE`ing the

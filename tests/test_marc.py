@@ -95,6 +95,39 @@ def test_a_truncated_binary_record_is_named_by_position(
     )
 
 
+@pytest.mark.parametrize("trailer", [b"\n", b"\r\n", b"\x1a", b"\n" * 12])
+def test_binary_marc_may_end_with_line_ends_or_ctrl_z(
+    tmp_path: pathlib.Path, trailer: bytes
+) -> None:
+    path = _write(tmp_path, "records.mrc", mrc(3) + trailer)
+
+    count, preview = marc.summarize(path)
+
+    assert count == 3
+    assert len(_ids(preview)) == 3
+
+
+def test_spaces_between_binary_records_are_refused(tmp_path: pathlib.Path) -> None:
+    path = _write(tmp_path, "records.mrc", mrc(2) + b"\n" * 12 + mrc(1))
+
+    with pytest.raises(marc.InvalidMarc) as raised:
+        marc.summarize(path)
+
+    assert raised.value.position == 3
+
+
+def test_marcxml_without_a_namespace_is_read(tmp_path: pathlib.Path) -> None:
+    data = marcxml(2).replace(f' xmlns="{marc.MARCXML_NS}"'.encode(), b"")
+    assert b"xmlns" not in data
+    path = _write(tmp_path, "records.xml", data)
+
+    count, preview = marc.summarize(path)
+
+    # Inside the preview's collection, the records are in the MARC namespace.
+    assert count == 2
+    assert len(_ids(preview)) == 2
+
+
 def test_malformed_xml_is_named_by_position(tmp_path: pathlib.Path) -> None:
     path = _write(tmp_path, "records.xml", marcxml(2).replace(b"</collection>", b""))
 
