@@ -57,7 +57,12 @@ def setting_rows(
     """Rows for the Saved settings table, most recently changed first."""
     rows = []
     for entry in entries:
-        kind = types.get(entry.operation) if entry.supported else None
+        if entry.supported:
+            # A type this Toolbox can save but the server didn't describe still
+            # gets its own name rather than being blamed on a newer Toolbox.
+            kind = types.get(entry.operation, {"label": entry.operation, "href": None})
+        else:
+            kind = None
         page = kind["href"] if kind else None
         rows.append(
             {
@@ -80,6 +85,10 @@ class Dashboard:
         self.document = document
         self.store = store
         self.config = config
+        # One click listener on the table body handles every Unpin button, so
+        # re-rendering never creates (or leaks) per-button proxies.
+        self._unpin_listener: Any = None
+        self._search_rows: dict[str, dict[str, Any]] = {}
 
     def render(self) -> None:
         self.render_searches()
@@ -89,6 +98,8 @@ class Dashboard:
 
     def render_searches(self) -> None:
         body = self._clear("pinned-searches-rows")
+        self._listen_for_unpin(body)
+        self._search_rows = {}
         if not self.store.available:
             self._message_row(body, NO_STORAGE, columns=2)
             return
@@ -100,6 +111,7 @@ class Dashboard:
         if not rows:
             self._message_row(body, EMPTY_SEARCHES, columns=2)
         for row in rows:
+            self._search_rows[row["id"]] = row
             tr = self._add(body, "tr")
             name = self._add(tr, "td")
             if row["href"]:
@@ -111,17 +123,40 @@ class Dashboard:
             button = self._add(unpin_cell, "button", cls="dashboard-unpin")
             button.type = "button"
             button.setAttribute("aria-label", f"Unpin {row['name']}")
+            button.setAttribute("data-entry-id", row["id"])
             button.appendChild(self._icon("dashboard-pin-icon"))
-            button.addEventListener("click", self._proxy(self._unpin, row))
+
+    def _listen_for_unpin(self, body: Any) -> None:
+        if self._unpin_listener is not None:
+            return
+        from pyodide.ffi import create_proxy
+
+        self._unpin_listener = create_proxy(self._on_rows_click)
+        body.addEventListener("click", self._unpin_listener)
+
+    def _on_rows_click(self, event: Any) -> None:
+        button = event.target.closest(".dashboard-unpin")
+        if button is None:
+            return
+        row = self._search_rows.get(button.getAttribute("data-entry-id"))
+        if row is not None:
+            self._unpin(row)
 
     def _unpin(self, row: dict[str, Any]) -> None:
         try:
-            self.store.delete(saved.SEARCH, row["id"])
+            removed = self.store.delete(saved.SEARCH, row["id"])
         except saved.StorageError as error:
             self._status("pinned-searches-status", str(error))
             return
+        # Re-render either way: if it was already gone (e.g. unpinned in another
+        # tab) the list here is stale.
         self.render_searches()
-        self._status("pinned-searches-status", f"Unpinned {row['name']}.")
+        if removed:
+            self._status("pinned-searches-status", f"Unpinned {row['name']}.")
+        else:
+            self._status(
+                "pinned-searches-status", f"{row['name']} was already unpinned."
+            )
 
     # ---- Saved settings -------------------------------------------------------
 
@@ -179,12 +214,6 @@ class Dashboard:
 
     def _status(self, element_id: str, text: str) -> None:
         self.document.getElementById(element_id).textContent = text
-
-    @staticmethod
-    def _proxy(handler: Any, row: dict[str, Any]) -> Any:
-        from pyodide.ffi import create_proxy
-
-        return create_proxy(lambda _event: handler(row))
 
 
 def main() -> None:
