@@ -281,3 +281,154 @@ def test_ids_are_escaped_in_links() -> None:
     )
 
     assert row["href"] == "/t/search?search=a%26b%3Dc"
+
+
+def test_setting_types_cover_every_saveable_operation() -> None:
+    assert set(page.SETTING_TYPES) == saved.OPERATIONS[saved.SETTING]
+    assert set(page.SEARCH_PAGES) == saved.OPERATIONS[saved.SEARCH]
+
+
+def test_supported_setting_the_server_did_not_describe_is_not_blamed_on_a_newer_toolbox() -> (
+    None
+):
+    [row] = dashboard.setting_rows([entry(saved.SETTING, "bulk-update")], {}, NOTE)
+
+    assert (row["type"], row["href"], row["note"]) == ("bulk-update", None, NOTE)
+
+
+# ---- Unpin (Dashboard class, with a fake DOM) --------------------------------
+
+
+class FakeElement:
+    def __init__(self) -> None:
+        self.children: list[FakeElement] = []
+        self.attributes: dict[str, str] = {}
+        self.listeners: list = []
+        self.content = self
+        self.textContent = ""
+
+    def appendChild(self, child: FakeElement) -> None:
+        self.children.append(child)
+
+    def replaceChildren(self) -> None:
+        self.children = []
+
+    def setAttribute(self, name: str, value: str) -> None:
+        self.attributes[name] = value
+
+    def getAttribute(self, name: str) -> str | None:
+        return self.attributes.get(name)
+
+    def addEventListener(self, _event: str, listener) -> None:
+        self.listeners.append(listener)
+
+    def cloneNode(self, _deep: bool) -> FakeElement:
+        return FakeElement()
+
+    @property
+    def firstElementChild(self) -> FakeElement:
+        return FakeElement()
+
+
+class FakeDocument:
+    def __init__(self) -> None:
+        self.ids: dict[str, FakeElement] = {}
+
+    def createElement(self, _tag: str) -> FakeElement:
+        return FakeElement()
+
+    def getElementById(self, element_id: str) -> FakeElement:
+        return self.ids.setdefault(element_id, FakeElement())
+
+
+class FakeStore:
+    available = True
+
+    def __init__(self, ids: list[str]) -> None:
+        self.ids = ids
+
+    def list(self, _kind: str) -> list:
+        return [
+            entry(saved.SEARCH, "sparql", id=i, name=f"Search {i}") for i in self.ids
+        ]
+
+    def delete(self, _kind: str, entry_id: str) -> bool:
+        if entry_id not in self.ids:
+            return False
+        self.ids.remove(entry_id)
+        return True
+
+
+@pytest.fixture
+def proxies(monkeypatch: pytest.MonkeyPatch) -> list:
+    created: list = []
+
+    def create_proxy(fn):
+        created.append(fn)
+        return fn
+
+    ffi = ModuleType("pyodide.ffi")
+    ffi.create_proxy = create_proxy
+    monkeypatch.setitem(sys.modules, "pyodide", ModuleType("pyodide"))
+    monkeypatch.setitem(sys.modules, "pyodide.ffi", ffi)
+    return created
+
+
+def board_for(store: FakeStore) -> tuple:
+    document = FakeDocument()
+    config = {"searches": {"sparql": {"href": "/t/search"}}, "unavailable_note": NOTE}
+    return dashboard.Dashboard(document, store, config), document
+
+
+def unpin_buttons(document: FakeDocument) -> list[FakeElement]:
+    rows = document.getElementById("pinned-searches-rows").children
+    return [tr.children[1].children[0] for tr in rows]
+
+
+def click(document: FakeDocument, button: FakeElement) -> None:
+    class Event:
+        class target:
+            @staticmethod
+            def closest(_selector):
+                return button
+
+    for listener in document.getElementById("pinned-searches-rows").listeners:
+        listener(Event)
+
+
+def test_rerendering_does_not_create_more_click_handlers(proxies: list) -> None:
+    board, document = board_for(FakeStore(["s0", "s1", "s2"]))
+
+    board.render_searches()
+    board.render_searches()
+
+    assert len(proxies) == 1
+    assert len(document.getElementById("pinned-searches-rows").listeners) == 1
+
+
+def test_unpin_button_removes_its_search(proxies: list) -> None:
+    store = FakeStore(["s0", "s1"])
+    board, document = board_for(store)
+    board.render_searches()
+
+    click(document, unpin_buttons(document)[0])
+
+    assert store.ids == ["s1"]
+    assert len(unpin_buttons(document)) == 1
+    assert document.getElementById("pinned-searches-status").textContent == (
+        "Unpinned Search s0."
+    )
+
+
+def test_unpin_of_an_already_removed_search_says_so(proxies: list) -> None:
+    store = FakeStore(["s0", "s1"])
+    board, document = board_for(store)
+    board.render_searches()
+    store.ids.remove("s0")  # e.g. unpinned in another tab
+
+    click(document, unpin_buttons(document)[0])
+
+    assert document.getElementById("pinned-searches-status").textContent == (
+        "Search s0 was already unpinned."
+    )
+    assert len(unpin_buttons(document)) == 1
