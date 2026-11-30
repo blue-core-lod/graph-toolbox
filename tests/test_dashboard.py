@@ -385,7 +385,14 @@ def unpin_buttons(document: FakeDocument) -> list[FakeElement]:
     return [tr.children[1].children[0] for tr in rows]
 
 
-def click(document: FakeDocument, button: FakeElement) -> None:
+class JsNull:
+    """Stands in for Pyodide's JsNull: falsy, but not None."""
+
+    def __bool__(self) -> bool:
+        return False
+
+
+def click(document: FakeDocument, button: FakeElement | JsNull) -> None:
     class Event:
         class target:
             @staticmethod
@@ -432,3 +439,14 @@ def test_unpin_of_an_already_removed_search_says_so(proxies: list) -> None:
         "Search s0 was already unpinned."
     )
     assert len(unpin_buttons(document)) == 1
+
+
+def test_click_outside_an_unpin_button_does_nothing(proxies: list) -> None:
+    store = FakeStore(["s0"])
+    board, document = board_for(store)
+    board.render_searches()
+
+    click(document, JsNull())  # closest() found no Unpin button
+
+    assert store.ids == ["s0"]
+    assert document.getElementById("pinned-searches-status").textContent == ""

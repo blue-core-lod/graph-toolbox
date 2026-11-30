@@ -136,7 +136,9 @@ class Dashboard:
 
     def _on_rows_click(self, event: Any) -> None:
         button = event.target.closest(".dashboard-unpin")
-        if button is None:
+        # No match is JavaScript null, which Pyodide passes on as JsNull (falsy),
+        # not None.
+        if not button:
             return
         row = self._search_rows.get(button.getAttribute("data-entry-id"))
         if row is not None:
