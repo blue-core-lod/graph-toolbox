@@ -186,7 +186,7 @@ def test_submit_starts_a_dag_run_with_the_conf_contract(
     assert response.status_code == 201
     [(name, (dag_id, body), kwargs)] = dag_runs.calls
     assert name == "trigger_dag_run"
-    assert dag_id == "marc_to_bibframe"
+    assert dag_id == "marc_loader"
     assert kwargs == {"_request_timeout": SETTINGS.request_timeout}
     assert response.json() == {"job_id": body.dag_run_id, "state": "queued"}
     assert body.dag_run_id.startswith("toolbox__")
@@ -286,7 +286,7 @@ def _admin(plugin: ModuleType) -> None:
 
 
 def _report(reports_dir: pathlib.Path, name: str, text: str = "status\n") -> None:
-    directory = reports_dir / "marc_to_bibframe" / RUN
+    directory = reports_dir / "marc_loader" / RUN
     directory.mkdir(parents=True, exist_ok=True)
     (directory / name).write_text(text)
 
@@ -321,7 +321,7 @@ def test_jobs_list_every_users_toolbox_runs_newest_first(
     ]
     assert body["next_cursor"] is None
     [(name, (dag_id,), kwargs)] = dag_runs.calls
-    assert (name, dag_id) == ("get_dag_runs", "marc_to_bibframe")
+    assert (name, dag_id) == ("get_dag_runs", "marc_loader")
     assert kwargs == {
         "run_id_prefix_pattern": "toolbox__",
         "order_by": ["-run_after"],
@@ -387,7 +387,7 @@ def test_job_shows_state_options_and_available_reports(
         "reports": ["import"],
     }
     [(name, (dag_id, run_id), kwargs)] = dag_runs.calls
-    assert (name, dag_id, run_id) == ("get_dag_run", "marc_to_bibframe", RUN)
+    assert (name, dag_id, run_id) == ("get_dag_run", "marc_loader", RUN)
     assert kwargs == {"_request_timeout": SETTINGS.request_timeout}
 
 
@@ -460,7 +460,7 @@ def test_cancel_stops_an_unfinished_run(
     assert response.status_code == 200
     assert response.json()["state"] == "failed"
     [_, (name, (dag_id, run_id, body), kwargs)] = dag_runs.calls
-    assert (name, dag_id, run_id) == ("patch_dag_run", "marc_to_bibframe", RUN)
+    assert (name, dag_id, run_id) == ("patch_dag_run", "marc_loader", RUN)
     assert body.state.value == "failed"
     assert kwargs == {"_request_timeout": SETTINGS.request_timeout}
 

@@ -6,7 +6,7 @@ Relative to ``/marc-bibframe-operations``:
 - ``GET /uploads/{upload_id}/marcxml``: the whole upload as MARC XML
 - ``DELETE /uploads/{upload_id}``: remove an upload that won't be submitted
 - ``GET /jobs``: the runs the Toolbox has started, newest first
-- ``POST /jobs``: start a ``marc_to_bibframe`` DAG run on an upload
+- ``POST /jobs``: start a ``marc_loader`` DAG run on an upload
 - ``GET /jobs/{job_id}``: a run's state, options and which reports it has
 - ``POST /jobs/{job_id}/cancel``: stop a run that hasn't finished
 - ``GET /jobs/{job_id}/reports/{import|duplicates}``: download a report
@@ -77,7 +77,7 @@ router = APIRouter(
 # The random name stage_upload gives a file, without its suffix.
 UPLOAD_ID = re.compile(r"[0-9a-f]{32}")
 
-# The files the DAG writes to reports/marc_to_bibframe/<run_id>/. The import
+# The files the DAG writes to reports/marc_loader/<run_id>/. The import
 # report is always written; the duplicate report only when asked for.
 ReportName = Literal["import", "duplicates"]
 REPORT_FILES: dict[str, str] = {"import": "import.csv", "duplicates": "duplicates.csv"}
@@ -211,7 +211,7 @@ def delete_upload(upload_id: str, user_uid: deps.UserUid) -> Response:
 def job_conf(
     user_uid: str, marc_file: pathlib.Path, job: MarcJobRequest
 ) -> dict[str, Any]:
-    """The ``conf`` a ``marc_to_bibframe`` run is started with.
+    """The ``conf`` a ``marc_loader`` run is started with.
 
     This is the contract with the DAG in bluecore-workflows. ``user_uid`` is
     also what the job routes check ownership against.

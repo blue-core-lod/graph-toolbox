@@ -107,7 +107,7 @@ bluecore-airflow-common's
 ## MARC to BIBFRAME jobs
 
 The MARC to BIBFRAME page (#40) uploads a MARC file, previews it, and submits
-it to the `marc_to_bibframe` DAG in
+it to the `marc_loader` DAG in
 [bluecore-workflows](https://github.com/blue-core-lod/bluecore-workflows),
 which does the conversion (with
 [marc-bibframe](https://github.com/blue-core-lod/marc-bibframe)), duplicate
@@ -174,7 +174,7 @@ upload.
 ```
 
 The DAG is expected to write `import.csv` (always) and `duplicates.csv` (when
-`duplicate_report` is set) to `reports/marc_to_bibframe/<run_id>/` on the
+`duplicate_report` is set) to `reports/marc_loader/<run_id>/` on the
 reports volume. How long reports are kept is up to bluecore-workflows. The
 DAG's side of this contract is
 [bluecore-workflows#238](https://github.com/blue-core-lod/bluecore-workflows/issues/238).
@@ -186,7 +186,7 @@ Toolbox runs, as well as in the workers.
 
 **Jobs.** `GET /jobs` lists every run the Toolbox started (run IDs beginning
 `toolbox__`), whoever started it, to anyone signed in whom Airflow lets read
-`marc_to_bibframe` runs. It's read only. A page holds `limit` jobs (default
+`marc_loader` runs. It's read only. A page holds `limit` jobs (default
 25, at most 100); pass `next_cursor` back as `cursor` for the next page, until
 it's `null`. Opening a run with `GET /jobs/{job_id}`, cancelling it and
 downloading its reports are only for the user whose `user_uid` started it and

@@ -32,7 +32,7 @@ PLUGIN_SLUG = "graph-toolbox"
 
 # The only DAGs the Toolbox starts, reads or cancels. Any other dag_id in a
 # job route is a 404, so the routes can't be used to reach other DAGs.
-BULK_UPDATE_DAG, MARC_DAG = "bulk_update", "marc_to_bibframe"
+BULK_UPDATE_DAG, MARC_DAG = "bulk_update", "marc_loader"
 JOB_DAGS = frozenset({BULK_UPDATE_DAG, MARC_DAG})
 
 # Keycloak realm roles that may see and cancel other users' runs.
