@@ -241,6 +241,107 @@ back with `store.get(kind, id)`. Until a tool has a page (see the menu), its
 entries are listed but not linked.
 >>>>>>> 9c719a2 (Add dashboard view and navigation)
 
+## MARC to BIBFRAME jobs
+
+The MARC to BIBFRAME page (#40) uploads a MARC file, previews it, and submits
+it to the `marc_loader` DAG in
+[bluecore-workflows](https://github.com/blue-core-lod/bluecore-workflows),
+which does the conversion (with
+[marc-bibframe](https://github.com/blue-core-lod/marc-bibframe)), duplicate
+matching, saving to Blue Core, LSP export and the reports. The Toolbox checks
+what it's given and passes it on. Every call to the DAG goes through the
+Airflow REST API as the signed-in user. Relative to
+`/graph-toolbox/marc-bibframe-operations`:
+
+| Route | Purpose |
+|---|---|
+| `POST /uploads` | Multipart `file`, a `.mrc` or `.xml` file. Returns `{"upload_id", "filename", "record_count", "batch_count", "sha256", "preview_marcxml"}` |
+| `GET /uploads/{upload_id}/marcxml` | The whole upload as one MARC XML collection |
+| `DELETE /uploads/{upload_id}` | Drop an upload that won't be submitted |
+| `GET /jobs?limit=&cursor=` | Runs the Toolbox started, newest first: `{"jobs": [job, …], "next_cursor"}` |
+| `POST /jobs` | Start a run on an upload. Returns `{"job_id", "state"}` |
+| `GET /jobs/{job_id}` | `{"job_id", "user_uid", "filename", "record_count", "state", "options", "queued_at", "started_at", "ended_at", "reports"}` |
+| `POST /jobs/{job_id}/cancel` | Stop a queued or running run; returns the job as above |
+| `GET /jobs/{job_id}/reports/{import\|duplicates}` | Download a report as CSV |
+
+**Uploads.** Binary MARC21 (`.mrc`) or MARC XML (`.xml`), up to 512 MiB.
+Which one a file is comes from its content, and it has to match the suffix.
+As the DAG allows, binary MARC may end with line ends or a `^Z` after the last
+record, and MARC XML records may be in any namespace or none. Every record is
+read before the upload is accepted; if one can't be, the
+upload is refused with a 422 naming that record's position, and nothing is
+kept. The preview is the first ten records. `batch_count` is how many runs of
+at most 1,000 records the DAG will make. Uploads are kept under the user's own
+directory on the uploads volume, so another user's `upload_id` is a 404.
+Beside each upload, `<upload_id>.json` keeps its filename and record count for
+the job. The Toolbox never removes an upload on its own; it stays until it's
+`DELETE`d. How long uploads and reports are kept hasn't been decided yet.
+
+**Options.** `POST /jobs` takes:
+
+```json
+{
+  "upload_id": "…",
+  "duplicate_policy": "create_new | export_only | replace | skip_report",
+  "confirmed_policy": "the same policy, as the user confirmed it",
+  "duplicate_report": true,
+  "export_to_lsp": false,
+  "dry_run": true
+}
+```
+
+Every field is required and must be the right JSON type; unknown fields are
+refused. `confirmed_policy` must equal `duplicate_policy`, and `export_only`
+needs `export_to_lsp`. A refused submission never reaches Airflow. Each
+submission is a new run, so a dry run and then the real run can use the same
+upload.
+
+**What the DAG gets.** The run's `conf`, the contract with the DAG:
+
+```json
+{
+  "user_uid": "the Keycloak subject of the user who submitted it",
+  "marc_file": "/opt/airflow/uploads/graph-toolbox/<user>/<upload_id>.mrc",
+  "filename": "the uploaded file's name",
+  "record_count": 1001,
+  "batch_size": 1000,
+  "duplicate_policy": "skip_report",
+  "duplicate_report": true,
+  "export_to_lsp": false,
+  "dry_run": true
+}
+```
+
+`filename` and `record_count` are for showing jobs; the DAG doesn't need
+them. The DAG is expected to write `import.csv` (always) and `duplicates.csv` (when
+`duplicate_report` is set) to `reports/marc_loader/<run_id>/` on the
+reports volume. How long reports are kept is up to bluecore-workflows. The
+DAG's side of this contract is
+[bluecore-workflows#238](https://github.com/blue-core-lod/bluecore-workflows/issues/238).
+
+Like uploads, reports pass between the DAG and the Toolbox on a shared
+volume, `$BLUECORE_REPORTS_DIR` (default `/opt/airflow/reports`), rather
+than through XCom. It has to be mounted in the Airflow API server, where the
+Toolbox runs, as well as in the workers.
+
+**Jobs.** `GET /jobs` lists every run the Toolbox started (run IDs beginning
+`toolbox__`), whoever started it, to anyone signed in whom Airflow lets read
+`marc_loader` runs, since catalogers want to know about each other's loads.
+A page holds `limit` jobs (default 25, at most 100); pass `next_cursor` back
+as `cursor` for the next page, until it's `null`. The same users can open any
+run with `GET /jobs/{job_id}` and download its reports. Only the user whose
+`user_uid` started a run, and users with the `bluecore_admin` realm role, can
+cancel it; anyone else gets a 403. Each of a job's `reports` is
+`{"name", "href"}`, where `href` is the download link with Airflow's root
+path and the mount point in front, e.g.
+`/workflows/graph-toolbox/marc-bibframe-operations/jobs/<job_id>/reports/import`;
+a report is listed only once the DAG has written it. Cancelling marks a
+queued or running run failed, which stops its remaining tasks, and returns the
+state Airflow then reports. Batches that finished
+before the cancel keep what they did: nothing is undone. A finished run is
+returned unchanged. Cancelling before submission is just `DELETE`ing the
+upload.
+
 ## Saved searches and settings
 Pinned searches and saved job settings are kept only in the browser's
 LocalStorage, never on the server. Every screen uses the one adapter in
