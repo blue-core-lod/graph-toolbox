@@ -15,12 +15,13 @@ from typing import Annotated
 import jwt
 from airflow.api_fastapi.core_api.security import GetUserDep
 from airflow_client.client import ApiClient, DagRunApi, TaskInstanceApi
-from bluecore_airflow_common.integration import airflow
+from bluecore_airflow_common.integration import airflow, blue_core
 from bluecore_airflow_common.integration.auth import AirflowToken
 from bluecore_airflow_common.integration.settings import (
     BlueCoreSettings,
     get_settings,
 )
+from bluecore_client import BluecoreClient
 from fastapi import Depends
 
 from bluecore_graph_toolbox import __version__
@@ -64,6 +65,20 @@ def airflow_api(settings: Settings, token: AirflowToken) -> Iterator[ApiClient]:
 
 
 AirflowApi = Annotated[ApiClient, Depends(airflow_api)]
+
+
+def blue_core_api(settings: Settings) -> Iterator[BluecoreClient]:
+    """An anonymous Blue Core API client, for one request.
+
+    Reads and searches don't need a token in common's contract. If they ever
+    need the signed-in user's token, take ``auth.KeycloakToken`` here and pass
+    it to ``make_client``. The routes won't need to change.
+    """
+    with blue_core.make_client(settings, user_agent=USER_AGENT) as client:
+        yield client
+
+
+BlueCore = Annotated[BluecoreClient, Depends(blue_core_api)]
 
 
 def dag_runs(client: AirflowApi) -> DagRunApi:
