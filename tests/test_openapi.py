@@ -11,6 +11,8 @@ import json
 import pathlib
 from types import ModuleType
 
+from bluecore_graph_toolbox import __version__
+
 DOCUMENT = pathlib.Path(__file__).parent.parent / "docs" / "openapi.json"
 REGENERATE = "docs/openapi.json is stale: run uv run python scripts/openapi.py"
 
@@ -39,6 +41,12 @@ def test_the_openapi_document_matches_the_app(plugin: ModuleType) -> None:
     published = json.loads(DOCUMENT.read_text())
 
     assert _outline(published) == _outline(plugin.app.openapi()), REGENERATE
+
+
+def test_the_openapi_document_has_the_package_version() -> None:
+    published = json.loads(DOCUMENT.read_text())
+
+    assert published["info"]["version"] == __version__, REGENERATE
 
 
 def test_the_openapi_document_has_the_marc_routes() -> None:

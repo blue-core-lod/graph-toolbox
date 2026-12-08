@@ -16,7 +16,7 @@
         "type": "object"
       },
       "Error": {
-        "description": "The body install_error_handler returns for every refused request.\n\nDeclared here only so the OpenAPI document shows it.",
+        "description": "The body install_error_handler returns for every refused request.",
         "properties": {
           "error": {
             "$ref": "#/components/schemas/ErrorDetail"
@@ -325,6 +325,20 @@
         "title": "MarcJobSettings",
         "type": "object"
       },
+      "NotAuthenticated": {
+        "description": "What Airflow sends when the request has no valid sign-in.\n\nAirflow's auth dependency refuses the request before the route runs, and\nbefore the Toolbox's error handler could, so this is FastAPI's own body.",
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "NotAuthenticated",
+        "type": "object"
+      },
       "Report": {
         "description": "A report the DAG has written, and where to download it.",
         "properties": {
@@ -346,6 +360,89 @@
           "href"
         ],
         "title": "Report",
+        "type": "object"
+      },
+      "SparqlConfig": {
+        "description": "Everything ``/sparql/config`` sends to the page.\n\nLike ``/api/config``, only declared fields reach the browser. Nothing here\ndepends on the deployment, so there are no URLs and no environment.",
+        "properties": {
+          "ai_search": {
+            "title": "Ai Search",
+            "type": "boolean"
+          },
+          "bulk_update_suffixes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Bulk Update Suffixes",
+            "type": "array"
+          },
+          "entity_kinds": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Entity Kinds",
+            "type": "array"
+          },
+          "max_bulk_update_bytes": {
+            "title": "Max Bulk Update Bytes",
+            "type": "integer"
+          },
+          "max_bulk_update_uris": {
+            "title": "Max Bulk Update Uris",
+            "type": "integer"
+          },
+          "max_graph_resources": {
+            "title": "Max Graph Resources",
+            "type": "integer"
+          },
+          "max_graph_triples": {
+            "title": "Max Graph Triples",
+            "type": "integer"
+          },
+          "max_rdf_bytes": {
+            "title": "Max Rdf Bytes",
+            "type": "integer"
+          },
+          "max_result_rows": {
+            "title": "Max Result Rows",
+            "type": "integer"
+          },
+          "max_search_per_page": {
+            "title": "Max Search Per Page",
+            "type": "integer"
+          },
+          "query_timeout_seconds": {
+            "title": "Query Timeout Seconds",
+            "type": "integer"
+          },
+          "rdf_formats": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Rdf Formats",
+            "type": "array"
+          },
+          "search_per_page": {
+            "title": "Search Per Page",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "search_per_page",
+          "max_search_per_page",
+          "max_rdf_bytes",
+          "max_graph_resources",
+          "max_graph_triples",
+          "query_timeout_seconds",
+          "max_result_rows",
+          "bulk_update_suffixes",
+          "max_bulk_update_bytes",
+          "max_bulk_update_uris",
+          "rdf_formats",
+          "entity_kinds",
+          "ai_search"
+        ],
+        "title": "SparqlConfig",
         "type": "object"
       },
       "ToolboxConfig": {
@@ -471,13 +568,13 @@
   },
   "info": {
     "title": "Blue Core Graph Toolbox",
-    "version": "2.1.0"
+    "version": "2.2.0"
   },
   "openapi": "3.1.0",
   "paths": {
     "/": {
       "get": {
-        "description": "Render the landing page.",
+        "description": "Render the Toolbox Dashboard (graph-toolbox #38).",
         "operationId": "index__get",
         "responses": {
           "200": {
@@ -635,11 +732,19 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NotAuthenticated"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  ],
+                  "title": "Response 401 List Jobs Marc Bibframe Operations Jobs Get"
                 }
               }
             },
-            "description": "Unauthorized"
+            "description": "Not signed in to Airflow (`detail`), or signed in but the session has expired upstream (`error.code` is `reauth_required`)"
           },
           "403": {
             "content": {
@@ -744,11 +849,19 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NotAuthenticated"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  ],
+                  "title": "Response 401 Submit Job Marc Bibframe Operations Jobs Post"
                 }
               }
             },
-            "description": "Unauthorized"
+            "description": "Not signed in to Airflow (`detail`), or signed in but the session has expired upstream (`error.code` is `reauth_required`)"
           },
           "403": {
             "content": {
@@ -856,11 +969,19 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NotAuthenticated"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  ],
+                  "title": "Response 401 Get Job Marc Bibframe Operations Jobs  Job Id  Get"
                 }
               }
             },
-            "description": "Unauthorized"
+            "description": "Not signed in to Airflow (`detail`), or signed in but the session has expired upstream (`error.code` is `reauth_required`)"
           },
           "403": {
             "content": {
@@ -968,11 +1089,19 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NotAuthenticated"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  ],
+                  "title": "Response 401 Cancel Job Marc Bibframe Operations Jobs  Job Id  Cancel Post"
                 }
               }
             },
-            "description": "Unauthorized"
+            "description": "Not signed in to Airflow (`detail`), or signed in but the session has expired upstream (`error.code` is `reauth_required`)"
           },
           "403": {
             "content": {
@@ -1089,11 +1218,19 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NotAuthenticated"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  ],
+                  "title": "Response 401 Download Report Marc Bibframe Operations Jobs  Job Id  Reports  Name  Get"
                 }
               }
             },
-            "description": "Unauthorized"
+            "description": "Not signed in to Airflow (`detail`), or signed in but the session has expired upstream (`error.code` is `reauth_required`)"
           },
           "403": {
             "content": {
@@ -1200,11 +1337,19 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NotAuthenticated"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  ],
+                  "title": "Response 401 Create Upload Marc Bibframe Operations Uploads Post"
                 }
               }
             },
-            "description": "Unauthorized"
+            "description": "Not signed in to Airflow (`detail`), or signed in but the session has expired upstream (`error.code` is `reauth_required`)"
           },
           "403": {
             "content": {
@@ -1305,11 +1450,19 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NotAuthenticated"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  ],
+                  "title": "Response 401 Delete Upload Marc Bibframe Operations Uploads  Upload Id  Delete"
                 }
               }
             },
-            "description": "Unauthorized"
+            "description": "Not signed in to Airflow (`detail`), or signed in but the session has expired upstream (`error.code` is `reauth_required`)"
           },
           "403": {
             "content": {
@@ -1413,11 +1566,19 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Error"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NotAuthenticated"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  ],
+                  "title": "Response 401 Download Marcxml Marc Bibframe Operations Uploads  Upload Id  Marcxml Get"
                 }
               }
             },
-            "description": "Unauthorized"
+            "description": "Not signed in to Airflow (`detail`), or signed in but the session has expired upstream (`error.code` is `reauth_required`)"
           },
           "403": {
             "content": {
@@ -1497,7 +1658,7 @@
     },
     "/sparql": {
       "get": {
-        "description": "Say that the application is mounted but not built yet.",
+        "description": "Say that the application is mounted but the page isn't built yet.",
         "operationId": "index_sparql_get",
         "responses": {
           "200": {
@@ -1520,6 +1681,44 @@
               }
             },
             "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NotAuthenticated"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  ],
+                  "title": "Response 401 Index Sparql Get"
+                }
+              }
+            },
+            "description": "Not signed in to Airflow (`detail`), or signed in but the session has expired upstream (`error.code` is `reauth_required`)"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Gateway Timeout"
           }
         },
         "security": [
@@ -1531,6 +1730,74 @@
           }
         ],
         "summary": "Index",
+        "tags": [
+          "sparql"
+        ]
+      }
+    },
+    "/sparql/config": {
+      "get": {
+        "description": "The limits the page enforces and the choices it offers.",
+        "operationId": "config_sparql_config_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SparqlConfig"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NotAuthenticated"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  ],
+                  "title": "Response 401 Config Sparql Config Get"
+                }
+              }
+            },
+            "description": "Not signed in to Airflow (`detail`), or signed in but the session has expired upstream (`error.code` is `reauth_required`)"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Gateway Timeout"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Config",
         "tags": [
           "sparql"
         ]
