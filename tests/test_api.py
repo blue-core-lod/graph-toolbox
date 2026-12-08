@@ -120,9 +120,9 @@ def test_no_route_lets_the_browser_choose_an_environment(plugin: ModuleType) -> 
 
 
 def test_no_route_runs_sparql_on_the_server(plugin: ModuleType) -> None:
-    # SPARQL runs in the browser (#37, #47). The only route named for it is
-    # the SPARQL stub, which takes no query. When #54 adds the bulk
-    # update route, it starts a DAG run rather than running the query here.
+    # SPARQL runs in the browser (#37, #47). The routes under /sparql send the
+    # page its config, and none takes a query. When #54 adds the bulk update route, it starts a DAG run rather
+    # than running the query here.
     sparql = {
         (route.path, method)
         for route in _api_routes(plugin)
@@ -130,7 +130,10 @@ def test_no_route_runs_sparql_on_the_server(plugin: ModuleType) -> None:
         for method in route.methods
     }
 
-    assert sparql == {("/sparql", "GET")}
+    assert sparql == {
+        ("/sparql", "GET"),
+        ("/sparql/config", "GET"),
+    }
 
 
 def test_integration_errors_return_the_safe_body(

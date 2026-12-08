@@ -1,17 +1,79 @@
-"""Stub routes for the Toolbox SPARQL Query and Update, filled in by graph-toolbox #54."""
+"""Routes for the Toolbox SPARQL application (graph-toolbox #54).
+
+Relative to ``/sparql``:
+
+- ``GET /sparql``: says the application is mounted, until the page replaces it
+- ``GET /sparql/config``: the limits, RDF formats and resource kinds the page uses
+
+SPARQL runs only in the browser, against a local graph of the resources the
+user loads. No route here accepts a SPARQL query or reads the whole dataset.
+
+AI-assisted search is left out. Blue Core has per-resource embeddings but no
+semantic search endpoint, so ``/sparql/config`` sends ``ai_search: false``.
+"""
 
 from __future__ import annotations
 
 from fastapi import APIRouter
+from pydantic import BaseModel
 
-router = APIRouter(prefix="/sparql", tags=["sparql"])
+from bluecore_graph_toolbox.responses import error_responses
+from bluecore_graph_toolbox.sparql import limits
+
+router = APIRouter(
+    prefix="/sparql",
+    tags=["sparql"],
+    responses=error_responses(502, 504),
+)
+
+
+class SparqlConfig(BaseModel):
+    """Everything ``/sparql/config`` sends to the page.
+
+    Like ``/api/config``, only declared fields reach the browser. Nothing here
+    depends on the deployment, so there are no URLs and no environment.
+    """
+
+    search_per_page: int
+    max_search_per_page: int
+    max_rdf_bytes: int
+    max_graph_resources: int
+    max_graph_triples: int
+    query_timeout_seconds: int
+    max_result_rows: int
+    bulk_update_suffixes: list[str]
+    max_bulk_update_bytes: int
+    max_bulk_update_uris: int
+    rdf_formats: list[str]
+    entity_kinds: list[str]
+    ai_search: bool
 
 
 @router.get("")
 def index() -> dict[str, str | bool]:
-    """Say that the application is mounted but not built yet."""
+    """Say that the application is mounted but the page isn't built yet."""
     return {
         "application": "sparql",
         "implemented": False,
         "issue": "https://github.com/blue-core-lod/graph-toolbox/issues/54",
     }
+
+
+@router.get("/config")
+def config() -> SparqlConfig:
+    """The limits the page enforces and the choices it offers."""
+    return SparqlConfig(
+        search_per_page=limits.SEARCH_PER_PAGE,
+        max_search_per_page=limits.MAX_SEARCH_PER_PAGE,
+        max_rdf_bytes=limits.MAX_RDF_BYTES,
+        max_graph_resources=limits.MAX_GRAPH_RESOURCES,
+        max_graph_triples=limits.MAX_GRAPH_TRIPLES,
+        query_timeout_seconds=limits.QUERY_TIMEOUT_SECONDS,
+        max_result_rows=limits.MAX_RESULT_ROWS,
+        bulk_update_suffixes=sorted(limits.BULK_UPDATE_SUFFIXES),
+        max_bulk_update_bytes=limits.MAX_BULK_UPDATE_BYTES,
+        max_bulk_update_uris=limits.MAX_BULK_UPDATE_URIS,
+        rdf_formats=list(limits.RDF_FORMATS),
+        entity_kinds=list(limits.ENTITY_KINDS),
+        ai_search=False,
+    )
