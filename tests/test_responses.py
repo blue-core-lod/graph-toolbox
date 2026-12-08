@@ -100,7 +100,9 @@ def test_marc_with_a_rejected_token_sends_reauth_required(
     assert error["request_id"] == response.headers["X-Request-ID"]
 
 
-@pytest.mark.parametrize("path", ["/marc-bibframe-operations/jobs", "/sparql/config"])
+@pytest.mark.parametrize(
+    "path", ["/marc-bibframe-operations/jobs", "/sparql/config", "/sparql/search"]
+)
 def test_the_published_document_has_both_401_bodies(path: str) -> None:
     document = json.loads(DOCUMENT.read_text())
 
