@@ -108,11 +108,24 @@ def test_config_names_no_host(signed_in_client: TestClient) -> None:
     assert SETTINGS.public_url not in response.text
 
 
-@pytest.mark.parametrize("path", ["/sparql/config", "/sparql/search"])
+@pytest.mark.parametrize("path", ["/sparql", "/sparql/config", "/sparql/search"])
 def test_routes_require_sign_in(client: TestClient, path: str) -> None:
     response = client.get(path)
 
     assert response.status_code == 401
+    # Airflow refuses the request before the Toolbox's error handler runs.
+    assert set(response.json()) == {"detail"}
+
+
+def test_a_rejected_token_returns_reauth_required(
+    signed_in_client: TestClient, blue_core: respx.MockRouter
+) -> None:
+    blue_core["search"].respond(401, json={"detail": "token expired"})
+
+    response = signed_in_client.get("/sparql/search", params={"q": "x"})
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "reauth_required"
 
 
 # GET /sparql/search: what it asks Blue Core
@@ -287,25 +300,66 @@ def test_search_leaves_out_results_the_page_could_not_load(
 def test_search_builds_links_from_the_uuid_not_the_upstream_uri(
     signed_in_client: TestClient, blue_core: respx.MockRouter, root_path: str
 ) -> None:
+    # No title, so the title falls back to the URI as well.
     record = {**work(), "uri": "http://bc-api.internal.test/works/elsewhere"}
     blue_core["search"].respond(json=envelope([record], 1))
 
-    (result,) = signed_in_client.get("/sparql/search").json()["results"]
+    response = signed_in_client.get("/sparql/search")
 
+    (result,) = response.json()["results"]
+    public_page = f"{SETTINGS.public_url}/works/{WORK_UUID}"
     assert result["load_href"] == (
         f"{root_path}/graph-toolbox/sparql/resources/works/{WORK_UUID}"
     )
-    assert result["view_href"] == f"{SETTINGS.public_url}/works/{WORK_UUID}"
+    assert result["view_href"] == public_page
+    assert result["uri"] == public_page
+    assert result["title"] == public_page
+    assert INTERNAL_HOST not in response.text
 
 
-def test_search_fills_in_a_missing_uri(
-    signed_in_client: TestClient, blue_core: respx.MockRouter
+@pytest.mark.parametrize(
+    "uri",
+    [
+        None,
+        "",
+        7,
+        "http://bc-api.internal.test/works/elsewhere",
+        "https://bcld.test.evil/works/x",
+        "https://bcld.test",
+        "/works/x",
+        "http://bcld.test/works/x",
+    ],
+    ids=[
+        "missing",
+        "empty",
+        "not a string",
+        "internal host",
+        "look-alike host",
+        "bare public URL",
+        "relative",
+        "other scheme",
+    ],
+)
+def test_search_replaces_a_uri_off_the_public_host(
+    signed_in_client: TestClient, blue_core: respx.MockRouter, uri: object
 ) -> None:
-    blue_core["search"].respond(json=envelope([{**work(), "uri": None}], 1))
+    blue_core["search"].respond(json=envelope([{**work(), "uri": uri}], 1))
 
     (result,) = signed_in_client.get("/sparql/search").json()["results"]
 
     assert result["uri"] == f"{SETTINGS.public_url}/works/{WORK_UUID}"
+
+
+def test_search_keeps_a_public_uri(
+    signed_in_client: TestClient, blue_core: respx.MockRouter
+) -> None:
+    # Blue Core mints the URI, so the Toolbox passes it on as it is.
+    uri = f"{SETTINGS.public_url}/works/{WORK_UUID}#work"
+    blue_core["search"].respond(json=envelope([{**work(), "uri": uri}], 1))
+
+    (result,) = signed_in_client.get("/sparql/search").json()["results"]
+
+    assert result["uri"] == uri
 
 
 def test_search_sends_no_internal_url(
@@ -339,6 +393,33 @@ def test_an_upstream_error_returns_the_safe_body(
     assert error["upstream_status"] == status
     assert INTERNAL_HOST not in response.text
     assert "Traceback" not in response.text
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"text": "<html>Bad Gateway from bc-api.internal.test</html>"},
+        {"json": ["not", "the", "envelope"]},
+        {"json": "results"},
+        {"json": {"results": 7}},
+        {"json": {"results": [], "total": "many"}},
+        {"json": {"results": [], "total": True}},
+        {"json": {"results": [], "total": 2.5}},
+    ],
+    ids=["html", "list", "string", "results not a list", "total text", "bool", "float"],
+)
+def test_an_unreadable_upstream_body_returns_the_safe_body(
+    signed_in_client: TestClient, blue_core: respx.MockRouter, body: dict
+) -> None:
+    blue_core["search"].respond(200, **body)
+
+    response = signed_in_client.get("/sparql/search", params={"q": "x"})
+
+    assert response.status_code == 502
+    error = response.json()["error"]
+    assert error["code"] == "bad_upstream_response"
+    assert error["request_id"] == response.headers["X-Request-ID"]
+    assert INTERNAL_HOST not in response.text
 
 
 def test_an_upstream_timeout_returns_504(

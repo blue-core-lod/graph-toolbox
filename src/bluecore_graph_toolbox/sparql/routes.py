@@ -21,14 +21,14 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
 from bluecore_graph_toolbox import deps
-from bluecore_graph_toolbox.marc_bibframe_operations.routes import Error
+from bluecore_graph_toolbox.responses import error_responses
 from bluecore_graph_toolbox.sparql import limits
 from bluecore_graph_toolbox.sparql.search import SearchPage, SearchType, search_page
 
 router = APIRouter(
     prefix="/sparql",
     tags=["sparql"],
-    responses={status: {"model": Error} for status in (401, 502, 504)},
+    responses=error_responses(502, 504),
 )
 
 

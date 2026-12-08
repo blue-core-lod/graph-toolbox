@@ -14,6 +14,7 @@ import uuid
 from typing import Any, Literal
 
 import bluecore_airflow_common as common
+from bluecore_airflow_common.integration.errors import BadUpstreamResponse
 from bluecore_client import BluecoreClient
 from pydantic import BaseModel
 
@@ -64,9 +65,19 @@ def search_page(
     per_page: int,
 ) -> SearchPage:
     """One page of Blue Core search results, ready to send to the browser."""
-    found = client.search(
-        query, type=type, limit=per_page, offset=(page - 1) * per_page
-    ).first()
+    try:
+        found = client.search(
+            query, type=type, limit=per_page, offset=(page - 1) * per_page
+        ).first()
+    except (ValueError, TypeError, AttributeError) as exc:
+        # The body wasn't JSON (ValueError), or wasn't the search envelope:
+        # bluecore-client's read_page calls .get() on it and list() on its
+        # results, so the wrong shape fails with AttributeError or TypeError.
+        raise BadUpstreamResponse("Blue Core search sent an unreadable body") from exc
+    if found.total is not None and (
+        not isinstance(found.total, int) or isinstance(found.total, bool)
+    ):
+        raise BadUpstreamResponse(f"Blue Core search sent total={found.total!r}")
     results = [
         result
         for item in found.items
@@ -85,7 +96,12 @@ def search_page(
 
 
 def search_result(item: Any, public_url: str) -> SearchResult | None:
-    """A browser-ready result, or None for an item the page couldn't load."""
+    """A browser-ready result, or None for an item the page couldn't load.
+
+    Only a ``uri`` under the public Blue Core URL is passed on. Any other
+    value is replaced with the resource's public page, so a host the browser
+    shouldn't see never reaches it, not even as the fallback title.
+    """
     if not isinstance(item, dict):
         return None
     kind = item.get("type")
@@ -95,8 +111,10 @@ def search_result(item: Any, public_url: str) -> SearchResult | None:
         resource_id = str(uuid.UUID(str(item.get("uuid"))))
     except ValueError:
         return None
-    uri = item.get("uri") if isinstance(item.get("uri"), str) else ""
-    uri = uri or f"{public_url}/{kind}/{resource_id}"
+    public_page = f"{public_url}/{kind}/{resource_id}"
+    uri = item.get("uri")
+    if not (isinstance(uri, str) and uri.startswith(f"{public_url}/")):
+        uri = public_page
     return SearchResult(
         title=title_of(item.get("data"), uri),
         uri=uri,
