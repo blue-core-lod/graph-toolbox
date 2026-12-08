@@ -362,6 +362,120 @@
         "title": "Report",
         "type": "object"
       },
+      "SearchPage": {
+        "properties": {
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "pages": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pages"
+          },
+          "per_page": {
+            "title": "Per Page",
+            "type": "integer"
+          },
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/SearchResult"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "scope": {
+            "default": "Keyword search of this deployment's Blue Core. Results aren't in the local graph until you load them, and SPARQL queries only the local graph.",
+            "title": "Scope",
+            "type": "string"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "type": {
+            "enum": [
+              "all",
+              "works",
+              "instances",
+              "hubs"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query",
+          "type",
+          "page",
+          "per_page",
+          "total",
+          "pages",
+          "results"
+        ],
+        "title": "SearchPage",
+        "type": "object"
+      },
+      "SearchResult": {
+        "properties": {
+          "entity_type": {
+            "enum": [
+              "works",
+              "instances",
+              "hubs"
+            ],
+            "title": "Entity Type",
+            "type": "string"
+          },
+          "load_href": {
+            "title": "Load Href",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "uri": {
+            "title": "Uri",
+            "type": "string"
+          },
+          "uuid": {
+            "title": "Uuid",
+            "type": "string"
+          },
+          "view_href": {
+            "title": "View Href",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "uri",
+          "entity_type",
+          "uuid",
+          "load_href",
+          "view_href"
+        ],
+        "title": "SearchResult",
+        "type": "object"
+      },
       "SparqlConfig": {
         "description": "Everything ``/sparql/config`` sends to the page.\n\nLike ``/api/config``, only declared fields reach the browser. Nothing here\ndepends on the deployment, so there are no URLs and no environment.",
         "properties": {
@@ -1798,6 +1912,135 @@
           }
         ],
         "summary": "Config",
+        "tags": [
+          "sparql"
+        ]
+      }
+    },
+    "/sparql/search": {
+      "get": {
+        "description": "One page of Blue Core keyword search results.\n\n``page`` starts at 1 and maps to the API's ``offset = (page - 1) *\nper_page``. Pages stay the same between requests as long as Blue Core's\nordering does: it sorts by relevance and breaks ties by record ID.\n``total`` is Blue Core's own count, and ``total`` and ``pages`` are null\nwhen the API doesn't send one. An empty ``q`` matches every resource of\nthe chosen type.",
+        "operationId": "search_sparql_search_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "works",
+                "instances",
+                "hubs"
+              ],
+              "title": "Type",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "per_page",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Per Page",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NotAuthenticated"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  ],
+                  "title": "Response 401 Search Sparql Search Get"
+                }
+              }
+            },
+            "description": "Not signed in to Airflow (`detail`), or signed in but the session has expired upstream (`error.code` is `reauth_required`)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Gateway Timeout"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Search",
         "tags": [
           "sparql"
         ]
