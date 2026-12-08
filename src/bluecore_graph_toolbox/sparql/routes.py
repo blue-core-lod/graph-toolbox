@@ -4,6 +4,7 @@ Relative to ``/sparql``:
 
 - ``GET /sparql``: says the application is mounted, until the page replaces it
 - ``GET /sparql/config``: the limits, RDF formats and resource kinds the page uses
+- ``GET /sparql/search``: one page of Blue Core keyword search results
 
 SPARQL runs only in the browser, against a local graph of the resources the
 user loads. No route here accepts a SPARQL query or reads the whole dataset.
@@ -14,11 +15,15 @@ semantic search endpoint, so ``/sparql/config`` sends ``ai_search: false``.
 
 from __future__ import annotations
 
-from fastapi import APIRouter
+from typing import Annotated
+
+from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
+from bluecore_graph_toolbox import deps
 from bluecore_graph_toolbox.responses import error_responses
 from bluecore_graph_toolbox.sparql import limits
+from bluecore_graph_toolbox.sparql.search import SearchPage, SearchType, search_page
 
 router = APIRouter(
     prefix="/sparql",
@@ -76,4 +81,34 @@ def config() -> SparqlConfig:
         rdf_formats=list(limits.RDF_FORMATS),
         entity_kinds=list(limits.ENTITY_KINDS),
         ai_search=False,
+    )
+
+
+@router.get("/search")
+def search(
+    client: deps.BlueCore,
+    settings: deps.Settings,
+    q: str = "",
+    type: SearchType = "all",
+    page: Annotated[int, Query(ge=1)] = 1,
+    per_page: Annotated[
+        int, Query(ge=1, le=limits.MAX_SEARCH_PER_PAGE)
+    ] = limits.SEARCH_PER_PAGE,
+) -> SearchPage:
+    """One page of Blue Core keyword search results.
+
+    ``page`` starts at 1 and maps to the API's ``offset = (page - 1) *
+    per_page``. Pages stay the same between requests as long as Blue Core's
+    ordering does: it sorts by relevance and breaks ties by record ID.
+    ``total`` is Blue Core's own count, and ``total`` and ``pages`` are null
+    when the API doesn't send one. An empty ``q`` matches every resource of
+    the chosen type.
+    """
+    return search_page(
+        client,
+        settings.public_url,
+        query=q,
+        type=type,
+        page=page,
+        per_page=per_page,
     )
