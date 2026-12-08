@@ -1,0 +1,167 @@
+"""Keyword search of Blue Core for the SPARQL application (graph-toolbox #54).
+
+Search runs on the server, against the deployment's Blue Core API. SPARQL
+never does: the page loads the resources it wants into a local graph in the
+browser and queries that. A search result therefore carries links, not RDF.
+``load_href`` fetches the resource's RDF through the Toolbox, and
+``view_href`` opens its public Blue Core page.
+"""
+
+from __future__ import annotations
+
+import math
+import uuid
+from typing import Any, Literal
+
+import bluecore_airflow_common as common
+from bluecore_client import BluecoreClient
+from pydantic import BaseModel
+
+from bluecore_graph_toolbox import deps
+
+EntityKind = Literal["works", "instances", "hubs"]
+SearchType = Literal["all", "works", "instances", "hubs"]
+
+SCOPE = (
+    "Keyword search of this deployment's Blue Core. Results aren't in the "
+    "local graph until you load them, and SPARQL queries only the local graph."
+)
+
+# Blue Core stores each resource's JSON-LD compacted with BIBFRAME as the
+# @vocab, so BIBFRAME terms are bare ("title", "mainTitle") and other
+# vocabularies carry a prefix. These are tried in order after the titles.
+LABEL_KEYS = ("bflc:aap", "rdfs:label", "mads:authoritativeLabel")
+
+
+class SearchResult(BaseModel):
+    title: str
+    uri: str
+    entity_type: EntityKind
+    uuid: str
+    load_href: str
+    view_href: str
+
+
+class SearchPage(BaseModel):
+    query: str
+    type: SearchType
+    page: int
+    per_page: int
+    # Blue Core's own total, or None when the API doesn't send one.
+    total: int | None
+    pages: int | None
+    results: list[SearchResult]
+    scope: str = SCOPE
+
+
+def search_page(
+    client: BluecoreClient,
+    public_url: str,
+    *,
+    query: str,
+    type: SearchType,
+    page: int,
+    per_page: int,
+) -> SearchPage:
+    """One page of Blue Core search results, ready to send to the browser."""
+    found = client.search(
+        query, type=type, limit=per_page, offset=(page - 1) * per_page
+    ).first()
+    results = [
+        result
+        for item in found.items
+        if (result := search_result(item, public_url)) is not None
+    ]
+    pages = None if found.total is None else math.ceil(found.total / per_page)
+    return SearchPage(
+        query=query,
+        type=type,
+        page=page,
+        per_page=per_page,
+        total=found.total,
+        pages=pages,
+        results=results,
+    )
+
+
+def search_result(item: Any, public_url: str) -> SearchResult | None:
+    """A browser-ready result, or None for an item the page couldn't load."""
+    if not isinstance(item, dict):
+        return None
+    kind = item.get("type")
+    if kind not in ("works", "instances", "hubs"):
+        return None
+    try:
+        resource_id = str(uuid.UUID(str(item.get("uuid"))))
+    except ValueError:
+        return None
+    uri = item.get("uri") if isinstance(item.get("uri"), str) else ""
+    uri = uri or f"{public_url}/{kind}/{resource_id}"
+    return SearchResult(
+        title=title_of(item.get("data"), uri),
+        uri=uri,
+        entity_type=kind,
+        uuid=resource_id,
+        load_href=load_href(kind, resource_id),
+        view_href=f"{public_url}/{kind}/{resource_id}",
+    )
+
+
+def load_href(kind: EntityKind, resource_id: str) -> str:
+    """Where the browser fetches a resource's RDF, through the Toolbox.
+
+    "/sparql" is the router's prefix in ``sparql/routes.py``.
+    """
+    return (
+        f"{common.airflow_root_path()}{deps.URL_PREFIX}"
+        f"/sparql/resources/{kind}/{resource_id}"
+    )
+
+
+def title_of(data: Any, uri: str) -> str:
+    """A display title from the resource's JSON-LD, falling back to its URI.
+
+    The main titles first, then variant titles, then the labels in
+    ``LABEL_KEYS``. Each group is joined with ", " so a resource with
+    parallel titles shows them all.
+    """
+    if not isinstance(data, dict):
+        return uri
+    titles = _as_list(data.get("title"))
+    proper = [title for title in titles if not _is_variant(title)]
+    variants = [title for title in titles if _is_variant(title)]
+    groups = [[_text(_main_title(title)) for title in proper]]
+    groups.append([_text(_main_title(title)) for title in variants])
+    groups.extend(
+        [_text(label) for label in _as_list(data.get(key))] for key in LABEL_KEYS
+    )
+    for group in groups:
+        text = ", ".join(dict.fromkeys(filter(None, group)))
+        if text:
+            return text
+    return uri
+
+
+def _as_list(value: Any) -> list[Any]:
+    """JSON-LD compaction drops a one-item list to the item itself."""
+    if value is None:
+        return []
+    return value if isinstance(value, list) else [value]
+
+
+def _is_variant(title: Any) -> bool:
+    return isinstance(title, dict) and "VariantTitle" in _as_list(title.get("@type"))
+
+
+def _main_title(title: Any) -> Any:
+    return title.get("mainTitle") if isinstance(title, dict) else title
+
+
+def _text(value: Any) -> str:
+    """The first text in a plain string, a ``{"@value": ...}`` or a list of those."""
+    for each in _as_list(value):
+        if isinstance(each, dict):
+            each = each.get("@value")
+        if isinstance(each, str) and each.strip():
+            return each.strip()
+    return ""
