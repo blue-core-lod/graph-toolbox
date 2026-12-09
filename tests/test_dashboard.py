@@ -581,3 +581,49 @@ def test_an_older_response_landing_last_is_ignored(
         return document
 
     assert shown_rows(asyncio.run(scenario())) == 50
+
+
+def test_one_failed_refresh_keeps_the_job_rows_and_keeps_polling(
+    monkeypatch: pytest.MonkeyPatch, proxies: list
+) -> None:
+    running = {**JOB, "job_id": "j0", "state": "running"}
+    jobs, document, asked = job_status_for(
+        monkeypatch,
+        [
+            (200, {"jobs": [running], "next_cursor": None}),
+            (502, None),  # one passing failure while the job runs
+            (200, {"jobs": [{**running, "state": "success"}], "next_cursor": None}),
+        ],
+    )
+    waits: list[float] = []
+    statuses: list[str] = []
+    sleep = asyncio.sleep
+
+    async def no_wait(seconds: float) -> None:
+        waits.append(seconds)
+        statuses.append(document.getElementById("job-status-status").textContent)
+        await sleep(0)
+
+    monkeypatch.setattr(asyncio, "sleep", no_wait)
+
+    asyncio.run(jobs.start())
+
+    assert len(asked) == 3
+    assert shown_rows(document) == 1
+    # It said so while waiting, waited longer after the failure, and cleared
+    # the message once a refresh worked.
+    assert statuses == ["", dashboard.REFRESH_FAILED]
+    assert waits == [10, 20]
+    assert document.getElementById("job-status-status").textContent == ""
+
+
+def test_a_failed_first_load_says_so_and_stops(
+    monkeypatch: pytest.MonkeyPatch, proxies: list
+) -> None:
+    jobs, document, asked = job_status_for(monkeypatch, [(502, None)])
+
+    asyncio.run(jobs.start())
+
+    assert len(asked) == 1
+    [row] = document.getElementById("job-status-rows").children
+    assert row.children[0].textContent == dashboard.JOBS_FAILED

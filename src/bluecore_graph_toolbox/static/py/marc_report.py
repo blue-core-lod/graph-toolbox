@@ -136,6 +136,9 @@ class ReportView:
         self.rows: list[dict[str, str]] = []
         self.status = ""
         self.number = 1
+        # Loads started; only the newest one's report is shown, since the
+        # user can choose another report before the last one arrives.
+        self._loads = 0
         # Event listener proxies, kept so Pyodide doesn't free them.
         self._proxies: list[Any] = []
 
@@ -166,19 +169,25 @@ class ReportView:
         await self.load("import")
 
     async def load(self, name: str) -> None:
+        self._loads += 1
+        load = self._loads
         self._text("report-counts", "Loading the report…")
         self._el("report-table").hidden = True
         status, text = await fetch_text(self.window, self.reports[name])
+        if load != self._loads:
+            return
+        menu = self._el("report-status")
+        menu.replaceChildren()
+        self.status, self.number = "", 1
         if status != 200:
+            self.rows = []
+            self.render()
             self._text(
                 "report-counts", "Couldn't load the report. Download it instead."
             )
             return
         self.rows = parse_report(text)
-        self.status, self.number = "", 1
         self._text("report-counts", status_counts(self.rows) or "The report is empty.")
-        menu = self._el("report-status")
-        menu.replaceChildren()
         for value in ["", *statuses(self.rows)]:
             option = self.document.createElement("option")
             option.value = value

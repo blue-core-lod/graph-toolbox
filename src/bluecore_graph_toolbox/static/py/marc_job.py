@@ -6,8 +6,9 @@ where things are, in the ``#marc-job-config`` JSON block (see
 ``marc_bibframe_operations/page.py``).
 
 The page fetches the job from ``GET /jobs/{id}`` and fetches it again every
-``POLL_SECONDS`` until it finishes. The job's owner can cancel it while it
-runs, and run it again (back through the form) once it has finished.
+``POLL_SECONDS`` until it finishes, waiting longer after each failed check
+(see ``backoff``). The job's owner can cancel it while it runs, and run it
+again (back through the form) once it has finished.
 
 ``status_view`` turns a job into what the page shows, and is tested under
 pytest; ``JobPage`` only puts it on the page. All text goes in with
@@ -22,6 +23,8 @@ from typing import Any
 from urllib.parse import quote
 
 POLL_SECONDS = 5
+# The longest wait between checks, however many have failed.
+MAX_POLL_SECONDS = 60
 UNFINISHED = frozenset({"queued", "running"})
 
 # Set by the form when saving its settings failed, for this page to show.
@@ -152,6 +155,12 @@ def status_view(
     }
 
 
+def backoff(seconds: float, failures: int) -> float:
+    """How long to wait before asking again: ``seconds``, doubled for each
+    failure in a row, up to ``MAX_POLL_SECONDS``."""
+    return min(seconds * 2**failures, MAX_POLL_SECONDS)
+
+
 def job_api_url(api: str, job_id: str, *parts: str) -> str:
     """The API URL for a job, or one of its actions, with its id quoted."""
     return "/".join([f"{api}/jobs", quote(job_id, safe=""), *parts])
@@ -166,6 +175,8 @@ class JobPage:
         self.config = config
         self.cancelled_here = False
         self.job: dict[str, Any] | None = None
+        # Checks in a row that failed.
+        self.failures = 0
         # Event listener proxies, kept so Pyodide doesn't free them.
         self._proxies: list[Any] = []
 
@@ -182,7 +193,7 @@ class JobPage:
             if self.job is not None and self.job.get("state") not in UNFINISHED:
                 await self.show_report()
                 return
-            await asyncio.sleep(POLL_SECONDS)
+            await asyncio.sleep(backoff(POLL_SECONDS, self.failures))
 
     async def show_report(self) -> None:
         """Show the finished job's reports on the page (marc_report.py)."""
@@ -201,8 +212,10 @@ class JobPage:
             self._text("job-status", _error(body, "This job couldn't be found."))
             return False
         if status != 200 or not isinstance(body, dict):
+            self.failures += 1
             self._text("job-poll-status", POLL_FAILED)
             return True
+        self.failures = 0
         self._text("job-poll-status", "")
         self.job = body
         self.render()
