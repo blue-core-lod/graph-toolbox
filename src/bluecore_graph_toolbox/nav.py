@@ -35,8 +35,6 @@ class NavItem:
     label: str
     # Relative to the plugin's mount point; None while the tool has no page.
     path: str | None = None
-    # Styled as the Search button in the design (filled, with an icon).
-    search: bool = False
 
 
 @dataclass(frozen=True)
@@ -47,18 +45,13 @@ class NavGroup:
 
 
 # Dashboard isn't in the design; it's here so every page has a way back
-# (graph-toolbox #50). MARC to BIBFRAME is #40; the other pages arrive with
-# #39 (Search) and #55 (SPARQL); Bulk export has no ticket yet.
-#
-# Search is plain "Search" until an AI-assisted search service exists: the
-# menu must not promise AI the backend can't provide.
+# (graph-toolbox #50). The other pages arrive with #40 (MARC to BIBFRAME) and
+# #55 (SPARQL); Bulk export has no ticket yet. Search (#39) is part of the
+# SPARQL page rather than a menu item of its own.
 MENU: tuple[NavGroup, ...] = (
     NavGroup(
         None,
-        (
-            NavItem("dashboard", "Dashboard", path="/"),
-            NavItem("search", "Search", search=True),
-        ),
+        (NavItem("dashboard", "Dashboard", path="/"),),
     ),
     NavGroup(
         "Import or update",
@@ -95,7 +88,6 @@ def menu(url_prefix: str, active: str) -> list[dict[str, Any]]:
                     "label": item.label,
                     "href": None if item.path is None else f"{root}{item.path}",
                     "active": item.id == active,
-                    "search": item.search,
                 }
                 for item in group.items
             ],
