@@ -53,7 +53,11 @@ jobs:
               "static/toolbox.svg",
               "static/toolbox-dark.svg",
               "static/blue-core-v1.svg",
-              "templates/index.html",
+              "templates/dashboard.html",
+              "templates/marc_to_bibframe.html",
+              "templates/marc_to_bibframe_job.html",
+              "templates/toolbox/base.html",
+              "templates/toolbox/_nav.html",
           ]:
               assert package.joinpath(name).is_file(), f"missing {name}"
           EOF
