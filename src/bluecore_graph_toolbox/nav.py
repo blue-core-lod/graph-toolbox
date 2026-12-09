@@ -47,8 +47,8 @@ class NavGroup:
 
 
 # Dashboard isn't in the design; it's here so every page has a way back
-# (graph-toolbox #50). The other pages arrive with #39 (Search), #40 (MARC
-# to BIBFRAME) and #55 (SPARQL); Bulk export has no ticket yet.
+# (graph-toolbox #50). MARC to BIBFRAME is #40; the other pages arrive with
+# #39 (Search) and #55 (SPARQL); Bulk export has no ticket yet.
 #
 # Search is plain "Search" until an AI-assisted search service exists: the
 # menu must not promise AI the backend can't provide.
@@ -63,7 +63,7 @@ MENU: tuple[NavGroup, ...] = (
     NavGroup(
         "Import or update",
         (
-            NavItem("marc-to-bibframe", "MARC to BIBFRAME"),
+            NavItem("marc-to-bibframe", "MARC to BIBFRAME", path="/marc-to-bibframe"),
             NavItem("sparql-update", "SPARQL update"),
         ),
     ),

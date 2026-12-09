@@ -1,0 +1,105 @@
+{% extends "toolbox/base.html" %}
+{#
+  MARC to BIBFRAME form (graph-toolbox #40). The options and policies come
+  from marc_bibframe_operations/page.py; static/py/marc_to_bibframe.py
+  uploads the file, restores saved settings or a job's options, confirms and
+  submits, then opens the new job's page.
+#}
+
+{% block page_head %}{% include "bluecore/_pyscript.html" %}{% endblock %}
+
+{% block page %}
+<h1 class="marc-title">MARC to BIBFRAME</h1>
+
+<form class="marc-form" id="marc-form" novalidate>
+  <p class="marc-notes" id="form-notes" role="status"></p>
+
+  <fieldset class="marc-group">
+    <legend class="marc-group__legend">Select options</legend>
+    {% for name, label in options %}
+    <div class="marc-choice">
+      <input
+        type="checkbox"
+        id="opt-{{ name }}"
+        name="{{ name }}"
+        {% if defaults[name] %}checked{% endif %}
+        {% if name in unavailable %}disabled aria-describedby="note-opt-{{ name }}"{% endif %}
+      />
+      <label for="opt-{{ name }}">{{ label }}</label>
+      {% if name in unavailable %}
+      <span class="marc-note" id="note-opt-{{ name }}">{{ unavailable_note }}</span>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </fieldset>
+
+  <fieldset class="marc-group">
+    <legend class="marc-group__legend">When duplicate found in Blue Core</legend>
+    {% for policy, label in policies %}
+    <div class="marc-choice">
+      <input
+        type="radio"
+        id="policy-{{ policy }}"
+        name="duplicate_policy"
+        value="{{ policy }}"
+        {% if defaults.duplicate_policy == policy %}checked{% endif %}
+        {% if policy in unavailable %}disabled aria-describedby="note-policy-{{ policy }}"{% endif %}
+      />
+      <label for="policy-{{ policy }}">{{ label }}</label>
+      {% if policy in unavailable %}
+      <span class="marc-note" id="note-policy-{{ policy }}">{{ unavailable_note }}</span>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </fieldset>
+
+  <fieldset class="marc-group">
+    <legend class="marc-group__legend">Choose MARC file</legend>
+    <div class="marc-file">
+      <input type="file" id="marc-file" name="file" accept="{{ accept }}" />
+      <button type="button" class="marc-file__clear" id="upload-clear" hidden>
+        Remove file
+      </button>
+    </div>
+    <p class="marc-status" id="upload-status" role="status"></p>
+    <p class="marc-upload-summary" id="upload-summary"></p>
+  </fieldset>
+
+  <section class="marc-preview" id="upload-preview-section" hidden>
+    <h2 class="marc-group__legend">MARC XML preview</h2>
+    <pre class="marc-preview__xml" id="upload-preview" tabindex="0"></pre>
+    <a class="marc-preview__download" id="upload-download" href="#" download>
+      Download complete MARC XML file
+    </a>
+  </section>
+
+  <div class="marc-save">
+    <input type="checkbox" id="save-settings" />
+    <label for="save-settings">Save settings as</label>
+    <label class="visually-hidden" for="save-name">Setting name</label>
+    <input type="text" id="save-name" maxlength="200" placeholder="Ex. MARC2BF JK2026" />
+  </div>
+
+  <div class="marc-actions">
+    <button type="button" class="marc-actions__cancel" id="form-cancel">Cancel</button>
+    <button type="submit" class="toolbox-button" id="form-submit" disabled>Submit</button>
+  </div>
+  <p class="marc-status" id="form-status" role="status"></p>
+</form>
+
+<dialog class="marc-dialog" id="confirm-dialog" aria-labelledby="confirm-heading">
+  <h2 id="confirm-heading">Submit this job?</h2>
+  <p id="confirm-text"></p>
+  <div class="marc-actions">
+    <button type="button" class="marc-actions__cancel" id="confirm-back">Go back</button>
+    <button type="button" class="toolbox-button" id="confirm-ok">Submit job</button>
+  </div>
+</dialog>
+
+<script type="application/json" id="marc-form-config">{{ marc_config | tojson }}</script>
+<script type="py" config='{{ pyscript_config | tojson }}'>
+import marc_to_bibframe
+
+marc_to_bibframe.main()
+</script>
+{% endblock %}

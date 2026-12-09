@@ -12,7 +12,7 @@ from bluecore_graph_toolbox import nav
 
 # Tools whose pages haven't shipped yet. When one does, give its NavItem a
 # path and move it out of this list.
-UNAVAILABLE = ["search", "marc-to-bibframe", "sparql-update", "bulk-export"]
+UNAVAILABLE = ["search", "sparql-update", "bulk-export"]
 
 
 def items(menu: list[dict]) -> dict[str, dict]:
@@ -100,10 +100,10 @@ def test_unavailable_tools_are_not_links(html: str) -> None:
     menu = nav_html(html)
     links = re.findall(r"<a\b.*?</a>", menu, re.DOTALL)
 
-    # Dashboard is the only working destination for now.
-    assert len(links) == 1
+    assert len(links) == 2
     assert "Dashboard" in links[0]
-    for label in ["Search", "MARC to BIBFRAME", "SPARQL update", "Bulk export"]:
+    assert "MARC to BIBFRAME" in links[1]
+    for label in ["Search", "SPARQL update", "Bulk export"]:
         disabled = re.search(
             rf'<span class="[^"]*" aria-disabled="true">(?:(?!</li>).)*?{label}'
             rf"(?:(?!</li>).)*?{nav.UNAVAILABLE_NOTE}",

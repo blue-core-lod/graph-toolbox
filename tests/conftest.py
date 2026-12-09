@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 import pathlib
+import sys
 from collections.abc import Iterator
 from types import ModuleType, SimpleNamespace
 
@@ -240,3 +241,23 @@ def dag_runs(plugin: ModuleType) -> FakeDagRuns:
     fake = FakeDagRuns()
     plugin.app.dependency_overrides[deps.dag_runs] = lambda: fake
     return fake
+
+
+@pytest.fixture
+def proxies(monkeypatch: pytest.MonkeyPatch) -> list:
+    """Pyodide's create_proxy, for the browser classes: hands back the function.
+
+    Returns the functions proxied, in order.
+    """
+    created: list = []
+
+    def create_proxy(fn):
+        created.append(fn)
+        return fn
+
+    ffi = ModuleType("pyodide.ffi")
+    ffi.create_proxy = create_proxy
+    ffi.JsException = type("JsException", (Exception,), {})
+    monkeypatch.setitem(sys.modules, "pyodide", ModuleType("pyodide"))
+    monkeypatch.setitem(sys.modules, "pyodide.ffi", ffi)
+    return created

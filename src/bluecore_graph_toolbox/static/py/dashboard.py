@@ -1,21 +1,26 @@
-"""The Dashboard's Pinned searches and Saved settings (graph-toolbox #38).
+"""The Dashboard's Pinned searches, Saved settings and Job status (#38, #61).
 
 Runs in the browser under PyScript, next to ``saved.py`` (the LocalStorage
-adapter, #44). The page loads both through PyScript's ``files`` config and
-calls ``main()``. The server describes where entries open in the
-``#dashboard-config`` JSON block (see ``dashboard/page.py``).
+adapter, #44) and ``marc_job.py`` (a MARC to BIBFRAME job's page, whose
+status wording the Job status table shares). The page loads all three
+through PyScript's ``files`` config and calls ``main()``. The server describes
+where entries open and where jobs come from in the ``#dashboard-config`` JSON
+block (see ``dashboard/page.py``).
 
-``search_rows`` and ``setting_rows`` turn saved entries into plain row data and
-are tested under pytest; ``Dashboard`` only puts those rows on the page. All
-saved text goes in with ``textContent``, never as HTML.
+``search_rows``, ``setting_rows`` and ``job_rows`` turn saved entries and jobs
+into plain row data and are tested under pytest; ``Dashboard`` and
+``JobStatus`` only put those rows on the page. All saved and fetched text goes
+in with ``textContent``, never as HTML.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Any
 from urllib.parse import quote
 
+import marc_job
 import saved
 
 # Shown in a table before the browser code has run, and replaced by it.
@@ -25,7 +30,17 @@ NO_STORAGE = (
     "This browser isn't letting the Toolbox save anything, "
     "so there's nothing to show here."
 )
+EMPTY_JOBS = "No jobs yet. MARC to BIBFRAME jobs you and others run will show here."
+JOBS_FAILED = "Couldn't load jobs. Reload the page to try again."
+MORE_FAILED = "Couldn't load more jobs. Try again."
 NEWER_TOOLBOX = "Saved by a newer Toolbox"
+
+# How often the Job status table is fetched again while a job is unfinished.
+JOBS_REFRESH_SECONDS = 10
+
+# Jobs per "Show more", and the most the job API returns at once.
+PAGE_SIZE = 25
+MAX_PAGE_SIZE = 100
 CANT_OPEN = "Can't be opened here"
 
 
@@ -76,6 +91,39 @@ def setting_rows(
             }
         )
     return rows
+
+
+def job_rows(
+    jobs: list[dict[str, Any]],
+    user_id: str,
+    policy_labels: dict[str, str],
+    job_href: str,
+) -> list[dict[str, Any]]:
+    """Rows for the Job status table, in the API's order (newest first).
+
+    # entities stays blank until reports count entities (#51).
+    """
+    rows = []
+    for job in jobs:
+        count = job.get("record_count")
+        rows.append(
+            {
+                "file": job.get("filename") or "MARC file",
+                "href": f"{job_href}{quote(job['job_id'], safe='')}",
+                "status": marc_job.status_view(job, user_id, policy_labels, False)[
+                    "status"
+                ],
+                "records": "—" if count is None else f"{count:,}",
+                "entities": "",
+                "profile": marc_job.options_summary(job.get("options"), policy_labels),
+                "user": job.get("username") or "—",
+            }
+        )
+    return rows
+
+
+def any_unfinished(jobs: list[dict[str, Any]]) -> bool:
+    return any(job.get("state") in marc_job.UNFINISHED for job in jobs)
 
 
 class Dashboard:
@@ -218,9 +266,144 @@ class Dashboard:
         self.document.getElementById(element_id).textContent = text
 
 
+# A job API answer that a newer request has overtaken.
+_STALE = object()
+
+
+class JobStatus:
+    """Fills the Job status table from the job API, and keeps it up to date."""
+
+    def __init__(self, document: Any, window: Any, config: dict) -> None:
+        self.document = document
+        self.window = window
+        self.config = config
+        # The pages shown so far, all fetched again on each refresh.
+        self.limit = PAGE_SIZE
+        self.next_cursor: str | None = None
+        self.jobs: list[dict[str, Any]] = []
+        # Requests sent; only the newest one's answer is shown, since a slow
+        # refresh can land after a later Show more.
+        self._sent = 0
+        self._more_listener: Any = None
+
+    async def start(self) -> None:
+        from pyodide.ffi import create_proxy
+
+        self._more_listener = create_proxy(
+            lambda _event: asyncio.ensure_future(self.show_more())
+        )
+        self._el("job-status-more").addEventListener("click", self._more_listener)
+        while True:
+            jobs = await self.refresh()
+            if jobs is None or not any_unfinished(jobs):
+                return
+            await asyncio.sleep(JOBS_REFRESH_SECONDS)
+
+    async def refresh(self) -> list[dict[str, Any]] | None:
+        """Fetch and show the jobs; None if the API failed."""
+        body = await self._fetch_jobs()
+        if body is _STALE:
+            return self.jobs
+        if body is None:
+            self._message(JOBS_FAILED)
+            return None
+        return self._show(body)
+
+    async def show_more(self) -> None:
+        """Show the next page too. A failure leaves the rows shown as they were."""
+        if not self.next_cursor or self.limit >= MAX_PAGE_SIZE:
+            return
+        self.limit += PAGE_SIZE
+        body = await self._fetch_jobs()
+        if body is _STALE:
+            return
+        if body is None:
+            self.limit -= PAGE_SIZE
+            self._status(MORE_FAILED)
+            return
+        self._status("")
+        self._show(body)
+
+    async def _fetch_jobs(self) -> Any:
+        """The API's answer for ``self.limit`` jobs: None if it failed, or
+        ``_STALE`` if a newer request has been sent since."""
+        self._sent += 1
+        sent = self._sent
+        status, body = await marc_job.fetch_json(
+            self.window, f"{self.config['jobs']['api']}/jobs?limit={self.limit}"
+        )
+        if sent != self._sent:
+            return _STALE
+        if status != 200 or not isinstance(body, dict):
+            return None
+        return body
+
+    def _show(self, body: dict[str, Any]) -> list[dict[str, Any]]:
+        self.jobs = body.get("jobs") or []
+        self.render(self.jobs)
+        self.next_cursor = body.get("next_cursor")
+        self._el("job-status-more").hidden = (
+            not self.next_cursor or self.limit >= MAX_PAGE_SIZE
+        )
+        return self.jobs
+
+    def render(self, jobs: list[dict[str, Any]]) -> None:
+        body = self.document.getElementById("job-status-rows")
+        body.replaceChildren()
+        if not jobs:
+            self._message(EMPTY_JOBS)
+            return
+        rows = job_rows(
+            jobs,
+            self.config["user_id"],
+            self.config["jobs"]["policy_labels"],
+            self.config["jobs"]["job_href"],
+        )
+        for row in rows:
+            tr = self.document.createElement("tr")
+            file_cell = self.document.createElement("td")
+            link = self.document.createElement("a")
+            link.textContent = row["file"]
+            link.href = row["href"]
+            file_cell.appendChild(link)
+            tr.appendChild(file_cell)
+            for key, cls in [
+                ("status", ""),
+                ("records", "dashboard-table__number"),
+                ("entities", "dashboard-table__number"),
+                ("profile", ""),
+                ("user", ""),
+            ]:
+                cell = self.document.createElement("td")
+                cell.textContent = row[key]
+                if cls:
+                    cell.className = cls
+                tr.appendChild(cell)
+            body.appendChild(tr)
+
+    def _message(self, text: str) -> None:
+        body = self.document.getElementById("job-status-rows")
+        body.replaceChildren()
+        row = self.document.createElement("tr")
+        cell = self.document.createElement("td")
+        cell.textContent = text
+        cell.className = "dashboard-empty"
+        cell.colSpan = 6
+        row.appendChild(cell)
+        body.appendChild(row)
+
+    def _status(self, text: str) -> None:
+        self._el("job-status-status").textContent = text
+
+    def _el(self, element_id: str) -> Any:
+        return self.document.getElementById(element_id)
+
+
 def main() -> None:
-    """Fill in the Dashboard from this browser's saved entries."""
+    """Fill in the Dashboard from this browser's saved entries and the job API."""
+    import js
     from pyscript import document
 
     config = json.loads(document.getElementById("dashboard-config").textContent)
     Dashboard(document, saved.open_store(config["user_id"]), config).render()
+    asyncio.ensure_future(JobStatus(document, js, config).start())

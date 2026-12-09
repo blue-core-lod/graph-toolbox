@@ -76,8 +76,9 @@ def test_landing_page_links_are_absolute(
             f"{static}/bluecore/bluecore.js",
             f"{static}/toolbox.css",
             f"{static}/collapsible-sections.js",
-            # the left-hand menu's Dashboard item
+            # the left-hand menu's Dashboard and MARC to BIBFRAME items
             f"{root_path}/graph-toolbox/",
+            f"{root_path}/graph-toolbox/marc-to-bibframe",
         ]
     )
 
