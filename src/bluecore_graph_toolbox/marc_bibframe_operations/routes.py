@@ -138,6 +138,11 @@ class Job(BaseModel):
     job_id: str
     # The Keycloak subject of the user who started it, if it's recorded.
     user_uid: str | None
+    # Their Keycloak username, if it's recorded.
+    username: str | None
+    # The upload it ran on, if it's recorded. Only the user who started the
+    # run can submit it again, since uploads are kept per user.
+    upload_id: str | None
     # The uploaded file's name and how many records it has, if they're recorded.
     filename: str | None
     record_count: int | None
@@ -239,12 +244,12 @@ def delete_upload(upload_id: str, user_uid: deps.UserUid) -> Response:
 
 
 def job_conf(
-    user_uid: str, marc_file: pathlib.Path, job: MarcJobRequest
+    user_uid: str, username: str, marc_file: pathlib.Path, job: MarcJobRequest
 ) -> dict[str, Any]:
     """The ``conf`` a ``marc_loader`` run is started with.
 
     This is the contract with the DAG in bluecore-workflows. ``user_uid`` is
-    also what cancelling checks ownership against. ``filename`` and
+    also what cancelling checks ownership against. ``username``, ``filename`` and
     ``record_count`` are for listing jobs; the DAG doesn't need them.
     """
     try:
@@ -253,6 +258,7 @@ def job_conf(
         info = None
     return {
         "user_uid": user_uid,
+        "username": username,
         "marc_file": str(marc_file),
         "filename": info.filename if info else None,
         "record_count": info.record_count if info else None,
@@ -270,6 +276,7 @@ def new_job_id() -> str:
 def submit_job(
     job: MarcJobRequest,
     user_uid: deps.UserUid,
+    username: deps.UserName,
     dag_runs: deps.DagRuns,
     settings: deps.Settings,
 ) -> JobSubmitted:
@@ -282,7 +289,7 @@ def submit_job(
     run = dag_runs.trigger_dag_run(
         deps.MARC_DAG,
         TriggerDAGRunPostBody(
-            dag_run_id=new_job_id(), conf=job_conf(user_uid, path, job)
+            dag_run_id=new_job_id(), conf=job_conf(user_uid, username, path, job)
         ),
         _request_timeout=settings.request_timeout,
     )
@@ -329,6 +336,15 @@ def _conf_value[T](conf: dict[str, Any], name: str, kind: type[T]) -> T | None:
     return value
 
 
+def _upload_id(conf: dict[str, Any]) -> str | None:
+    """The ID of the upload a run's ``marc_file`` names, if it names one."""
+    marc_file = _conf_value(conf, "marc_file", str)
+    if marc_file is None:
+        return None
+    stem = pathlib.PurePath(marc_file).stem
+    return stem if UPLOAD_ID.fullmatch(stem) else None
+
+
 def report_href(job_id: str, name: ReportName) -> str:
     """Where a run's report downloads from, as a browser on the Toolbox reaches it."""
     return (
@@ -350,6 +366,8 @@ def job(run: DAGRunResponse) -> Job:
     return Job(
         job_id=run.dag_run_id,
         user_uid=_conf_value(conf, "user_uid", str),
+        username=_conf_value(conf, "username", str),
+        upload_id=_upload_id(conf),
         filename=_conf_value(conf, "filename", str),
         record_count=_conf_value(conf, "record_count", int),
         state=str(run.state.value),

@@ -198,6 +198,7 @@ def test_submit_starts_a_dag_run_with_the_conf_contract(
     assert body.dag_run_id.startswith("toolbox__")
     assert body.conf == {
         "user_uid": USER,
+        "username": USER,
         "marc_file": str(routes.user_dir(USER) / f"{upload_id}.mrc"),
         "filename": "records.mrc",
         "record_count": 1,
@@ -300,6 +301,7 @@ def test_airflow_refusing_the_run_returns_the_safe_error(
 
 RUN = "toolbox__20261124T120000_abc"
 OPTIONS = {k: v for k, v in JOB.items() if k != "confirmed_policy"}
+UPLOAD = "a" * 32
 
 
 def _admin(plugin: ModuleType) -> None:
@@ -404,7 +406,8 @@ def test_job_shows_state_options_and_available_reports(
         RUN,
         "success",
         user_uid=USER,
-        marc_file="/x.mrc",
+        username="cataloger",
+        marc_file=f"/uploads/{UPLOAD}.mrc",
         filename="records.mrc",
         record_count=3,
         **OPTIONS,
@@ -417,6 +420,8 @@ def test_job_shows_state_options_and_available_reports(
     assert response.json() == {
         "job_id": RUN,
         "user_uid": USER,
+        "username": "cataloger",
+        "upload_id": UPLOAD,
         "filename": "records.mrc",
         "record_count": 3,
         "state": "success",
@@ -434,6 +439,21 @@ def test_job_shows_state_options_and_available_reports(
     [(name, (dag_id, run_id), kwargs)] = dag_runs.calls
     assert (name, dag_id, run_id) == ("get_dag_run", "marc_loader", RUN)
     assert kwargs == {"_request_timeout": SETTINGS.request_timeout}
+
+
+@pytest.mark.parametrize("marc_file", [None, 3, "/x/not-an-upload.mrc", ""])
+def test_a_job_without_a_usable_upload_or_username_has_none(
+    signed_in_client: TestClient,
+    reports_dir: pathlib.Path,
+    dag_runs: FakeDagRuns,
+    marc_file: object,
+) -> None:
+    dag_runs.add(RUN, "success", user_uid=USER, marc_file=marc_file, **OPTIONS)
+
+    body = signed_in_client.get(f"{BASE}/jobs/{RUN}").json()
+
+    assert body["upload_id"] is None
+    assert body["username"] is None
 
 
 def test_a_run_without_toolbox_options_has_none(
