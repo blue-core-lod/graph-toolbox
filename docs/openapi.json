@@ -162,6 +162,17 @@
             "title": "State",
             "type": "string"
           },
+          "upload_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upload Id"
+          },
           "user_uid": {
             "anyOf": [
               {
@@ -172,11 +183,24 @@
               }
             ],
             "title": "User Uid"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
           }
         },
         "required": [
           "job_id",
           "user_uid",
+          "username",
+          "upload_id",
           "filename",
           "record_count",
           "state",
@@ -471,13 +495,13 @@
   },
   "info": {
     "title": "Blue Core Graph Toolbox",
-    "version": "2.1.0"
+    "version": "2.1.1"
   },
   "openapi": "3.1.0",
   "paths": {
     "/": {
       "get": {
-        "description": "Render the landing page.",
+        "description": "Render the Toolbox Dashboard (graph-toolbox #38).",
         "operationId": "index__get",
         "responses": {
           "200": {
@@ -1493,6 +1517,81 @@
           "marc",
           "marc-to-bibframe"
         ]
+      }
+    },
+    "/marc-to-bibframe": {
+      "get": {
+        "description": "Render the MARC to BIBFRAME form (graph-toolbox #40).",
+        "operationId": "marc_form_marc_to_bibframe_get",
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Marc Form"
+      }
+    },
+    "/marc-to-bibframe/jobs/{job_id}": {
+      "get": {
+        "description": "Render one MARC to BIBFRAME job's page, which its browser code fills in.",
+        "operationId": "marc_job_marc_to_bibframe_jobs__job_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Marc Job"
       }
     },
     "/sparql": {

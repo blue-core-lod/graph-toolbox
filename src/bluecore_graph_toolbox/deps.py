@@ -106,5 +106,11 @@ def user_roles(user: GetUserDep) -> frozenset[str]:
     return frozenset(role for role in roles if isinstance(role, str))
 
 
+def user_name(user: GetUserDep) -> str:
+    """The caller's Keycloak username, which DAG runs record as ``username``."""
+    return user.get_name()
+
+
 UserUid = Annotated[str, Depends(user_uid)]
+UserName = Annotated[str, Depends(user_name)]
 UserRoles = Annotated[frozenset[str], Depends(user_roles)]
