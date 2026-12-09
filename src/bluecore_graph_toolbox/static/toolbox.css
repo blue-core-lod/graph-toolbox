@@ -115,7 +115,8 @@ body.toolbox .bluecore-main {
   white-space: nowrap;
 }
 
-a.toolbox-nav__item:hover {
+/* The current page's item keeps its colors on hover. */
+a.toolbox-nav__item:not([aria-current="page"]):hover {
   background: var(--toolbox-item-hover-bg);
 }
 
@@ -209,11 +210,23 @@ a.toolbox-nav__item:focus-visible {
   white-space: nowrap;
 }
 
-a.toolbox-button:hover {
+a.toolbox-button:hover,
+button.toolbox-button:enabled:hover {
   background: var(--toolbox-item-hover-bg);
 }
 
-.toolbox-button[aria-disabled="true"] {
+button.toolbox-button {
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.toolbox-button:focus-visible {
+  outline: 2px solid var(--toolbox-focus);
+  outline-offset: 2px;
+}
+
+.toolbox-button[aria-disabled="true"],
+.toolbox-button:disabled {
   border-color: var(--toolbox-disabled-border);
   background: var(--toolbox-disabled-bg);
   color: var(--toolbox-disabled-fg);
@@ -378,4 +391,303 @@ a.toolbox-button:hover {
   margin: 8px 0 0;
   color: var(--bluecore-fg-muted);
   font-size: 14px;
+}
+
+/* ---- MARC to BIBFRAME (graph-toolbox #40) -------------------------------- */
+
+.marc-title {
+  margin: 0 0 32px;
+  font-size: 30px;
+  font-weight: 400;
+  line-height: 36px;
+}
+
+.marc-form,
+.marc-job {
+  max-width: 1000px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.marc-group {
+  margin: 0 0 32px;
+  padding: 0;
+  border: 0;
+}
+
+.marc-group__legend {
+  margin: 0 0 12px;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.marc-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 0 0 8px;
+}
+
+.marc-choice input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
+.marc-choice input:disabled + label {
+  color: var(--toolbox-disabled-fg);
+}
+
+.marc-note {
+  color: var(--bluecore-fg-muted);
+  font-size: 12px;
+}
+
+.marc-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.marc-file__clear,
+.marc-actions__cancel {
+  padding: 5px 0;
+  border: 0;
+  background: none;
+  color: var(--dashboard-link);
+  font: inherit;
+  cursor: pointer;
+}
+
+.marc-file__clear:hover,
+.marc-actions__cancel:hover {
+  text-decoration: underline;
+}
+
+.marc-status,
+.marc-notes {
+  min-height: 20px;
+  margin: 8px 0 0;
+  color: var(--bluecore-fg-muted);
+}
+
+.marc-notes:empty {
+  display: none;
+}
+
+.marc-upload-summary {
+  margin: 8px 0 0;
+  font-weight: 700;
+}
+
+.marc-preview {
+  margin: 0 0 32px;
+}
+
+/* The preview is long single lines of XML: wrap them, and scroll a tall one. */
+.marc-preview__xml {
+  max-height: 20rem;
+  margin: 0 0 12px;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.marc-preview__xml:focus-visible {
+  outline: 2px solid var(--toolbox-focus);
+  outline-offset: 2px;
+}
+
+.marc-preview__download,
+.marc-job__reports a {
+  color: var(--dashboard-link);
+}
+
+.marc-save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin: 0 0 32px;
+}
+
+.marc-save input[type="text"] {
+  box-sizing: border-box;
+  width: min(300px, 100%);
+  padding: 4px 8px;
+  border: 1px solid var(--toolbox-disabled-border);
+  font: inherit;
+}
+
+.marc-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.marc-dialog {
+  max-width: min(480px, calc(100vw - 32px));
+  padding: 24px;
+  border: 1px solid var(--dashboard-rule);
+  border-radius: 2px;
+  color: var(--bluecore-fg);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.marc-dialog::backdrop {
+  background: rgb(0 0 0 / 30%);
+}
+
+.marc-dialog h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+
+/* The job's file and options, one per row: label left, value right. */
+.marc-job__details {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 24px;
+  margin: 0 0 32px;
+}
+
+.marc-job__details > div {
+  display: contents;
+}
+
+.marc-job__details dt {
+  font-weight: 700;
+}
+
+.marc-job__details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  .marc-job__details {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .marc-job__details dd {
+    margin-bottom: 8px;
+  }
+}
+
+.marc-job__state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.marc-job__status {
+  margin: 0;
+  font-size: 18px;
+  line-height: 24px;
+}
+
+.marc-job__message {
+  margin: 8px 0 24px;
+}
+
+.marc-job__reports {
+  margin: 0 0 24px;
+  padding: 0;
+  list-style: none;
+}
+
+.marc-job__reports li + li {
+  margin-top: 8px;
+}
+
+/* Buttons and links set their own display, which would beat [hidden]. */
+.marc-form [hidden],
+.marc-job [hidden],
+.marc-report[hidden],
+.marc-report [hidden] {
+  display: none;
+}
+
+/* "Show more" under the Job status table (graph-toolbox #61). */
+.dashboard-more {
+  margin-top: 12px;
+}
+
+.dashboard-section [hidden] {
+  display: none;
+}
+
+.marc-job__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+}
+
+.marc-job__run-link {
+  color: var(--dashboard-link);
+}
+
+/* A finished job's report, a page at a time. */
+.marc-report {
+  max-width: 1000px;
+  margin-top: 40px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.marc-report__heading {
+  margin: 0 0 8px;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.marc-report__counts {
+  margin: 0 0 16px;
+}
+
+.marc-report__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.marc-report__controls select {
+  font: inherit;
+}
+
+.marc-report__controls > span {
+  display: inline-flex;
+  gap: 8px;
+  margin-right: 16px;
+}
+
+.marc-report__table-wrap {
+  overflow-x: auto;
+}
+
+.marc-report__table a {
+  color: var(--dashboard-link);
+}
+
+/* A record that converted to several Instances has a link to each. */
+.marc-report__link + .marc-report__link {
+  margin-left: 8px;
+}
+
+.marc-report__pages {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 12px;
 }

@@ -11,6 +11,8 @@ The plugin registers two things with Airflow:
    Routes, relative to the prefix:
 
 - ``GET /``: Dashboard page (signed in)
+- ``GET /marc-to-bibframe``: MARC to BIBFRAME form (signed in)
+- ``GET /marc-to-bibframe/jobs/{job_id}``: a MARC to BIBFRAME job (signed in)
 - ``GET /api/config``: browser-safe settings (signed in)
 - ``GET /dashboard``, ``/sparql``: application stubs (signed in), see ``api``
 - ``/marc-bibframe-operations/*``: MARC to BIBFRAME uploads and jobs
@@ -33,6 +35,7 @@ from fastapi.responses import HTMLResponse
 
 from bluecore_graph_toolbox import __version__, api, deps, nav
 from bluecore_graph_toolbox.dashboard import page as dashboard_page
+from bluecore_graph_toolbox.marc_bibframe_operations import page as marc_page
 
 PLUGIN_NAME = "bluecore_graph_toolbox"
 TITLE = "Blue Core Graph Toolbox"
@@ -45,11 +48,6 @@ NAV_LABEL = "Toolbox"
 # plugins, or Airflow drops the view.
 URL_PREFIX = deps.URL_PREFIX
 URL_ROUTE = "graph-toolbox"
-
-# Job status waits for the job API (graph-toolbox #45).
-JOBS_UNAVAILABLE = (
-    "Job status is coming soon. Running and finished jobs will show here."
-)
 
 PACKAGE_DIR = pathlib.Path(__file__).parent
 STATIC_DIR = PACKAGE_DIR / "static"
@@ -76,6 +74,11 @@ def _browser_module_url(name: str) -> str:
     return f"{common.static_url(URL_PREFIX, f'py/{name}')}?v={digest[:12]}"
 
 
+def _pyscript_config(*names: str) -> dict:
+    """PyScript config that loads these static/py modules."""
+    return {"files": {_browser_module_url(name): f"./{name}" for name in names}}
+
+
 @pages.get("/", response_class=HTMLResponse)
 def index(request: Request, user_uid: deps.UserUid) -> HTMLResponse:
     """Render the Toolbox Dashboard (graph-toolbox #38)."""
@@ -87,13 +90,46 @@ def index(request: Request, user_uid: deps.UserUid) -> HTMLResponse:
             active="dashboard",
             title=TITLE,
             dashboard_config=dashboard_page.client_config(URL_PREFIX, user_uid),
-            pyscript_config={
-                "files": {
-                    _browser_module_url(name): f"./{name}"
-                    for name in ("saved.py", "dashboard.py")
-                }
-            },
-            jobs_unavailable=JOBS_UNAVAILABLE,
+            pyscript_config=_pyscript_config("saved.py", "marc_job.py", "dashboard.py"),
+        ),
+    )
+
+
+@pages.get("/marc-to-bibframe", response_class=HTMLResponse)
+def marc_form(request: Request, user_uid: deps.UserUid) -> HTMLResponse:
+    """Render the MARC to BIBFRAME form (graph-toolbox #40)."""
+    return templates.TemplateResponse(
+        request=request,
+        name="marc_to_bibframe.html",
+        context=nav.page_context(
+            URL_PREFIX,
+            active="marc-to-bibframe",
+            title=f"MARC to BIBFRAME | {TITLE}",
+            options=marc_page.OPTIONS,
+            policies=marc_page.POLICIES,
+            defaults=marc_page.DEFAULTS,
+            unavailable=marc_page.UNAVAILABLE_OPTIONS | marc_page.UNAVAILABLE_POLICIES,
+            unavailable_note=marc_page.UNAVAILABLE_NOTE,
+            accept=",".join(sorted(deps.MARC_SUFFIXES)),
+            marc_config=marc_page.form_config(URL_PREFIX, user_uid),
+            pyscript_config=_pyscript_config("saved.py", "marc_to_bibframe.py"),
+        ),
+    )
+
+
+@pages.get("/marc-to-bibframe/jobs/{job_id}", response_class=HTMLResponse)
+def marc_job(request: Request, job_id: str, user_uid: deps.UserUid) -> HTMLResponse:
+    """Render one MARC to BIBFRAME job's page, which its browser code fills in."""
+    return templates.TemplateResponse(
+        request=request,
+        name="marc_to_bibframe_job.html",
+        context=nav.page_context(
+            URL_PREFIX,
+            active="marc-to-bibframe",
+            title=f"MARC to BIBFRAME job | {TITLE}",
+            marc_config=marc_page.job_config(URL_PREFIX, user_uid, job_id),
+            run_href=marc_page.run_href(job_id),
+            pyscript_config=_pyscript_config("marc_job.py", "marc_report.py"),
         ),
     )
 

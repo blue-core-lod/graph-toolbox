@@ -7,6 +7,7 @@ here by loading it the same way test_saved.py loads saved.py.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import html
 import importlib.util
@@ -16,10 +17,12 @@ import sys
 from types import ModuleType
 
 import pytest
+from fake_dom import FakeDocument, FakeElement
 from fastapi.testclient import TestClient
 
 from bluecore_graph_toolbox import nav
 from bluecore_graph_toolbox.dashboard import page
+from bluecore_graph_toolbox.marc_bibframe_operations import page as marc_page
 from bluecore_graph_toolbox.plugin import STATIC_DIR
 
 # ---- The page ---------------------------------------------------------------
@@ -92,8 +95,25 @@ def test_table_headers_match_the_design(dashboard_html: str) -> None:
     ]
 
 
-def test_job_status_says_it_is_coming(plugin: ModuleType, dashboard_html: str) -> None:
-    assert plugin.JOBS_UNAVAILABLE in dashboard_html
+def test_job_status_starts_with_a_loading_row(dashboard_html: str) -> None:
+    [body] = re.findall(
+        r'<tbody id="job-status-rows">(.*?)</tbody>', dashboard_html, re.DOTALL
+    )
+    assert "Loading jobs…" in body
+    assert "Job status is coming soon" not in dashboard_html
+
+
+def test_job_status_has_show_more_and_a_status_line(dashboard_html: str) -> None:
+    assert re.search(r'<button[^>]*id="job-status-more"[^>]*hidden', dashboard_html)
+    assert 'id="job-status-status" role="status"' in dashboard_html
+
+
+def test_config_says_where_jobs_come_from(dashboard_html: str, root_path: str) -> None:
+    assert config_block(dashboard_html)["jobs"] == {
+        "api": f"{root_path}/graph-toolbox/marc-bibframe-operations",
+        "job_href": f"{root_path}/graph-toolbox/marc-to-bibframe/jobs/",
+        "policy_labels": dict(marc_page.POLICIES),
+    }
 
 
 def test_dashboard_is_current_in_the_menu(dashboard_html: str) -> None:
@@ -108,12 +128,17 @@ def test_config_names_the_signed_in_user(dashboard_html: str) -> None:
     assert config_block(dashboard_html)["user_id"] == "<b>cataloger</b>"
 
 
-def test_config_hides_destinations_that_have_no_page(dashboard_html: str) -> None:
+def test_config_hides_destinations_that_have_no_page(
+    dashboard_html: str, root_path: str
+) -> None:
     config = config_block(dashboard_html)
 
     assert config["searches"] == {"sparql": {"href": None}}
     assert config["settings"] == {
-        "marc-to-bibframe": {"label": "MARC to BIBFRAME", "href": None},
+        "marc-to-bibframe": {
+            "label": "MARC to BIBFRAME",
+            "href": f"{root_path}/graph-toolbox/marc-to-bibframe",
+        },
         "bulk-update": {"label": "SPARQL update", "href": None},
     }
     assert config["unavailable_note"] == nav.UNAVAILABLE_NOTE
@@ -127,7 +152,7 @@ def test_pyscript_loads_both_modules_from_the_plugin(
     static = f"{root_path}/graph-toolbox/static"
 
     # Each URL carries a hash of the file, so a changed file is a new URL.
-    assert sorted(files.values()) == ["./dashboard.py", "./saved.py"]
+    assert sorted(files.values()) == ["./dashboard.py", "./marc_job.py", "./saved.py"]
     for url, name in files.items():
         path, version = url.split("?v=")
         assert path == f"{static}/py/{name[2:]}"
@@ -185,6 +210,7 @@ def _load(name: str) -> ModuleType:
 
 
 saved = _load("saved")
+marc_job = _load("marc_job")
 dashboard = _load("dashboard")
 
 NOTE = "Coming soon"
@@ -299,48 +325,6 @@ def test_supported_setting_the_server_did_not_describe_is_not_blamed_on_a_newer_
 # ---- Unpin (Dashboard class, with a fake DOM) --------------------------------
 
 
-class FakeElement:
-    def __init__(self) -> None:
-        self.children: list[FakeElement] = []
-        self.attributes: dict[str, str] = {}
-        self.listeners: list = []
-        self.content = self
-        self.textContent = ""
-
-    def appendChild(self, child: FakeElement) -> None:
-        self.children.append(child)
-
-    def replaceChildren(self) -> None:
-        self.children = []
-
-    def setAttribute(self, name: str, value: str) -> None:
-        self.attributes[name] = value
-
-    def getAttribute(self, name: str) -> str | None:
-        return self.attributes.get(name)
-
-    def addEventListener(self, _event: str, listener) -> None:
-        self.listeners.append(listener)
-
-    def cloneNode(self, _deep: bool) -> FakeElement:
-        return FakeElement()
-
-    @property
-    def firstElementChild(self) -> FakeElement:
-        return FakeElement()
-
-
-class FakeDocument:
-    def __init__(self) -> None:
-        self.ids: dict[str, FakeElement] = {}
-
-    def createElement(self, _tag: str) -> FakeElement:
-        return FakeElement()
-
-    def getElementById(self, element_id: str) -> FakeElement:
-        return self.ids.setdefault(element_id, FakeElement())
-
-
 class FakeStore:
     available = True
 
@@ -357,21 +341,6 @@ class FakeStore:
             return False
         self.ids.remove(entry_id)
         return True
-
-
-@pytest.fixture
-def proxies(monkeypatch: pytest.MonkeyPatch) -> list:
-    created: list = []
-
-    def create_proxy(fn):
-        created.append(fn)
-        return fn
-
-    ffi = ModuleType("pyodide.ffi")
-    ffi.create_proxy = create_proxy
-    monkeypatch.setitem(sys.modules, "pyodide", ModuleType("pyodide"))
-    monkeypatch.setitem(sys.modules, "pyodide.ffi", ffi)
-    return created
 
 
 def board_for(store: FakeStore) -> tuple:
@@ -450,3 +419,165 @@ def test_click_outside_an_unpin_button_does_nothing(proxies: list) -> None:
 
     assert store.ids == ["s0"]
     assert document.getElementById("pinned-searches-status").textContent == ""
+
+
+# ---- Job status (graph-toolbox #61) -----------------------------------------
+
+LABELS = dict(marc_page.POLICIES)
+JOB = {
+    "job_id": "toolbox__1/x",
+    "user_uid": "u1",
+    "username": "developer",
+    "upload_id": None,
+    "filename": "records.mrc",
+    "record_count": 3657,
+    "state": "running",
+    "options": {
+        "duplicate_policy": "skip_report",
+        "duplicate_report": True,
+        "export_to_lsp": False,
+        "dry_run": True,
+    },
+    "reports": [],
+}
+
+
+def test_job_rows_describe_each_job() -> None:
+    [row] = dashboard.job_rows([JOB], "u1", LABELS, "/t/marc-to-bibframe/jobs/")
+
+    assert row == {
+        "file": "records.mrc",
+        "href": "/t/marc-to-bibframe/jobs/toolbox__1%2Fx",
+        "status": "Running…",
+        "records": "3,657",
+        "entities": "",
+        "profile": "Dry run · Do nothing and report · Duplicates report",
+        "user": "developer",
+    }
+
+
+def test_job_rows_mark_what_isnt_recorded() -> None:
+    job = {
+        **JOB,
+        "filename": None,
+        "record_count": None,
+        "username": None,
+        "options": None,
+        "state": "failed",
+    }
+
+    [row] = dashboard.job_rows([job], "u1", LABELS, "/j/")
+
+    assert row["file"] == "MARC file"
+    assert row["records"] == "—"
+    assert row["entities"] == ""
+    assert row["profile"] == "—"
+    assert row["user"] == "—"
+    assert row["status"] == "Stopped"
+
+
+def test_job_rows_use_the_job_pages_status_wording() -> None:
+    for state in ["queued", "running", "success", "failed"]:
+        job = {**JOB, "state": state}
+        [row] = dashboard.job_rows([job], "u1", LABELS, "/j/")
+        assert row["status"] == marc_job.status_view(job, "u1", LABELS, False)["status"]
+
+
+def test_job_rows_keep_the_apis_order() -> None:
+    jobs = [{**JOB, "filename": name} for name in ["new.mrc", "old.mrc"]]
+
+    rows = dashboard.job_rows(jobs, "u1", LABELS, "/j/")
+
+    assert [row["file"] for row in rows] == ["new.mrc", "old.mrc"]
+
+
+def test_jobs_refresh_while_any_is_unfinished() -> None:
+    assert dashboard.JOBS_REFRESH_SECONDS == 10
+    assert dashboard.any_unfinished([{**JOB, "state": "success"}, JOB])
+    assert not dashboard.any_unfinished([{**JOB, "state": "success"}])
+
+
+# ---- Job status table (JobStatus class, with a fake DOM) ---------------------
+
+
+def job_status_for(monkeypatch: pytest.MonkeyPatch, answers: list) -> tuple:
+    """A JobStatus whose fetches return ``answers`` in turn, (status, body) each.
+
+    An answer may be an asyncio.Future, which the fetch waits on.
+    """
+    document = FakeDocument()
+    asked: list[str] = []
+
+    async def fetch_json(_window, url: str, _method: str = "GET"):
+        asked.append(url)
+        answer = answers.pop(0)
+        return await answer if isinstance(answer, asyncio.Future) else answer
+
+    monkeypatch.setattr(marc_job, "fetch_json", fetch_json)
+    config = {
+        "user_id": "u1",
+        "jobs": {"api": "/api", "job_href": "/j/", "policy_labels": LABELS},
+    }
+    return dashboard.JobStatus(document, None, config), document, asked
+
+
+def page_of_jobs(count: int, more: bool = True) -> tuple[int, dict]:
+    jobs = [{**JOB, "job_id": f"j{n}", "state": "success"} for n in range(count)]
+    return 200, {"jobs": jobs, "next_cursor": "next" if more else None}
+
+
+def shown_rows(document: FakeDocument) -> int:
+    return len(document.getElementById("job-status-rows").children)
+
+
+def test_a_failed_show_more_keeps_the_rows_shown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    jobs, document, asked = job_status_for(
+        monkeypatch, [page_of_jobs(25), (500, None), page_of_jobs(50)]
+    )
+    asyncio.run(jobs.refresh())
+
+    asyncio.run(jobs.show_more())
+
+    assert shown_rows(document) == 25
+    assert document.getElementById("job-status-status").textContent == (
+        dashboard.MORE_FAILED
+    )
+
+    # Trying again asks for the next 25 once, and clears the message.
+    asyncio.run(jobs.show_more())
+
+    assert asked[-1] == "/api/jobs?limit=50"
+    assert shown_rows(document) == 50
+    assert document.getElementById("job-status-status").textContent == ""
+
+
+def test_show_more_stays_hidden_at_the_most_jobs_shown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    jobs, document, _ = job_status_for(monkeypatch, [page_of_jobs(100)])
+    jobs.limit = dashboard.MAX_PAGE_SIZE
+
+    asyncio.run(jobs.refresh())
+
+    assert document.getElementById("job-status-more").hidden
+
+
+def test_an_older_response_landing_last_is_ignored(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def scenario() -> FakeDocument:
+        poll = asyncio.get_running_loop().create_future()
+        jobs, document, _ = job_status_for(
+            monkeypatch, [page_of_jobs(25), poll, page_of_jobs(50)]
+        )
+        await jobs.refresh()
+        polling = asyncio.ensure_future(jobs.refresh())  # the 10-second refresh
+        await asyncio.sleep(0)
+        await jobs.show_more()  # answered first
+        poll.set_result(page_of_jobs(25))  # the older answer, last
+        await polling
+        return document
+
+    assert shown_rows(asyncio.run(scenario())) == 50

@@ -4,7 +4,7 @@
   they open and close with no script; collapsible-sections.js remembers how
   they were left. static/py/dashboard.py fills in the
   Pinned searches and Saved settings rows from this browser's LocalStorage.
-  Job status waits for the job API (graph-toolbox #45).
+  It also fills in Job status from the MARC to BIBFRAME job API (#61).
 #}
 
 {% block page_head %}{% include "bluecore/_pyscript.html" %}{% endblock %}
@@ -64,11 +64,15 @@
           <th scope="col">User</th>
         </tr>
       </thead>
-      <tbody>
-        <tr><td colspan="6" class="dashboard-empty">{{ jobs_unavailable }}</td></tr>
+      <tbody id="job-status-rows">
+        <tr><td colspan="6" class="dashboard-empty">Loading jobs…</td></tr>
       </tbody>
     </table>
   </div>
+  <button type="button" class="toolbox-button dashboard-more" id="job-status-more" hidden>
+    Show more
+  </button>
+  <p class="dashboard-status" id="job-status-status" role="status"></p>
 </details>
 
 {# The pin icon, cloned by dashboard.py into each Unpin button. #}

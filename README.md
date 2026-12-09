@@ -48,6 +48,8 @@ shows it in an iframe at `/plugin/graph-toolbox`; the app itself is mounted at
 | Route | Sign-in | Purpose |
 |---|---|---|
 | `GET /graph-toolbox/` | required | Dashboard |
+| `GET /graph-toolbox/marc-to-bibframe` | required | MARC to BIBFRAME form; `?setting=<id>` restores a saved setting, `?from_job=<job_id>` a job's options and file |
+| `GET /graph-toolbox/marc-to-bibframe/jobs/{job_id}` | required | A MARC to BIBFRAME job: status, cancel, reports, run again |
 | `GET /graph-toolbox/api/config` | required | Browser-safe settings: `{"version", "public_url", "user_id"}` |
 | `GET /graph-toolbox/dashboard` | required | Dashboard (stub, [#45](https://github.com/blue-core-lod/graph-toolbox/issues/45)) |
 | `/graph-toolbox/marc-bibframe-operations/…` | required | MARC to BIBFRAME uploads and jobs, see [below](#marc-to-bibframe-jobs) |
@@ -123,7 +125,7 @@ Airflow REST API as the signed-in user. Relative to
 | `DELETE /uploads/{upload_id}` | Drop an upload that won't be submitted |
 | `GET /jobs?limit=&cursor=` | Runs the Toolbox started, newest first: `{"jobs": [job, …], "next_cursor"}` |
 | `POST /jobs` | Start a run on an upload. Returns `{"job_id", "state"}` |
-| `GET /jobs/{job_id}` | `{"job_id", "user_uid", "filename", "record_count", "state", "options", "queued_at", "started_at", "ended_at", "reports"}` |
+| `GET /jobs/{job_id}` | `{"job_id", "user_uid", "username", "upload_id", "filename", "record_count", "state", "options", "queued_at", "started_at", "ended_at", "reports"}` |
 | `POST /jobs/{job_id}/cancel` | Stop a queued or running run; returns the job as above |
 | `GET /jobs/{job_id}/reports/{import\|duplicates}` | Download a report as CSV |
 
@@ -164,6 +166,7 @@ upload.
 ```json
 {
   "user_uid": "the Keycloak subject of the user who submitted it",
+  "username": "their Keycloak username",
   "marc_file": "/opt/airflow/uploads/graph-toolbox/<user>/<upload_id>.mrc",
   "filename": "the uploaded file's name",
   "record_count": 1001,
@@ -175,8 +178,8 @@ upload.
 }
 ```
 
-`filename` and `record_count` are for showing jobs; the DAG doesn't need
-them. The DAG is expected to write `import.csv` (always) and `duplicates.csv` (when
+`username`, `filename` and `record_count` are for showing jobs; the DAG
+doesn't need them. The DAG is expected to write `import.csv` (always) and `duplicates.csv` (when
 `duplicate_report` is set) to `reports/marc_loader/<run_id>/` on the
 reports volume. How long reports are kept is up to bluecore-workflows. The
 DAG's side of this contract is
@@ -260,7 +263,7 @@ Airflow REST API as the signed-in user. Relative to
 | `DELETE /uploads/{upload_id}` | Drop an upload that won't be submitted |
 | `GET /jobs?limit=&cursor=` | Runs the Toolbox started, newest first: `{"jobs": [job, …], "next_cursor"}` |
 | `POST /jobs` | Start a run on an upload. Returns `{"job_id", "state"}` |
-| `GET /jobs/{job_id}` | `{"job_id", "user_uid", "filename", "record_count", "state", "options", "queued_at", "started_at", "ended_at", "reports"}` |
+| `GET /jobs/{job_id}` | `{"job_id", "user_uid", "username", "upload_id", "filename", "record_count", "state", "options", "queued_at", "started_at", "ended_at", "reports"}` |
 | `POST /jobs/{job_id}/cancel` | Stop a queued or running run; returns the job as above |
 | `GET /jobs/{job_id}/reports/{import\|duplicates}` | Download a report as CSV |
 

@@ -1,0 +1,67 @@
+{% extends "toolbox/base.html" %}
+{#
+  One MARC to BIBFRAME job (graph-toolbox #40). The server knows only the
+  job's id; static/py/marc_job.py fetches the job, keeps its status up to
+  date, and offers Cancel job, the reports (shown by marc_report.py as well as
+  downloaded) and Run again.
+#}
+
+{% block page_head %}{% include "bluecore/_pyscript.html" %}{% endblock %}
+
+{% block page %}
+<h1 class="marc-title">MARC to BIBFRAME job</h1>
+
+<section class="marc-job">
+  <dl class="marc-job__details" id="job-details"></dl>
+
+  <div class="marc-job__state">
+    <p class="marc-job__status" id="job-status" role="status" aria-live="polite">
+      Loading job…
+    </p>
+    <button type="button" class="toolbox-button" id="job-cancel" hidden>Cancel job</button>
+  </div>
+  <p class="marc-job__message" id="job-message"></p>
+
+  <ul class="marc-job__reports" id="job-reports"></ul>
+  <div class="marc-job__actions">
+    <a class="toolbox-button" id="job-run-again" href="#" hidden>Run again</a>
+    {# Airflow's iframe sandbox blocks links to another window. #}
+    <a class="marc-job__run-link" id="job-run-link" href="{{ run_href }}">
+      View this run in Airflow
+    </a>
+  </div>
+  <p class="marc-status" id="job-poll-status" role="status"></p>
+  <p class="marc-status" id="job-save-error" role="status"></p>
+</section>
+
+<section class="marc-report" id="job-report" aria-labelledby="report-heading" hidden>
+  <h2 class="marc-report__heading" id="report-heading">Report</h2>
+  <p class="marc-report__counts" id="report-counts" role="status"></p>
+  <div class="marc-report__controls">
+    <span id="report-which-field" hidden>
+      <label for="report-which">Report</label>
+      <select id="report-which"></select>
+    </span>
+    <label for="report-status">Show</label>
+    <select id="report-status"></select>
+  </div>
+  <div class="marc-report__table-wrap">
+    <table class="dashboard-table marc-report__table" id="report-table" hidden>
+      <thead><tr id="report-head"></tr></thead>
+      <tbody id="report-rows"></tbody>
+    </table>
+  </div>
+  <nav class="marc-report__pages" aria-label="Report pages">
+    <button type="button" class="toolbox-button" id="report-previous" disabled>Previous</button>
+    <span id="report-range"></span>
+    <button type="button" class="toolbox-button" id="report-next" disabled>Next</button>
+  </nav>
+</section>
+
+<script type="application/json" id="marc-job-config">{{ marc_config | tojson }}</script>
+<script type="py" config='{{ pyscript_config | tojson }}'>
+import marc_job
+
+marc_job.main()
+</script>
+{% endblock %}

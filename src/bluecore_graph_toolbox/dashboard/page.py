@@ -19,6 +19,7 @@ from __future__ import annotations
 from typing import Any
 
 from bluecore_graph_toolbox import nav
+from bluecore_graph_toolbox.marc_bibframe_operations import page as marc_page
 
 # Saved-setting operation (static/py/saved.py OPERATIONS) -> label for the
 # Type column, and the menu item whose page restores it.
@@ -44,4 +45,11 @@ def client_config(url_prefix: str, user_id: str) -> dict[str, Any]:
             for operation, (label, item) in SETTING_TYPES.items()
         },
         "unavailable_note": nav.UNAVAILABLE_NOTE,
+        # The Job status table (#61): MARC to BIBFRAME jobs, each linking to
+        # its page.
+        "jobs": {
+            "api": marc_page.api_href(url_prefix),
+            "job_href": marc_page.job_href(url_prefix),
+            "policy_labels": dict(marc_page.POLICIES),
+        },
     }
