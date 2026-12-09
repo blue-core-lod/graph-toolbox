@@ -686,3 +686,109 @@ def test_run_again_asks_for_the_file_when_its_upload_is_gone(proxies: list) -> N
     assert marc_form.staged is None
     assert document.getElementById("form-notes").textContent == form.UPLOAD_GONE
     assert document.getElementById("form-submit").disabled
+
+
+TWO_REPORTS = [
+    {"name": "import", "href": "/import.csv"},
+    {"name": "duplicates", "href": "/duplicates.csv"},
+]
+IMPORT_CSV = "record,001,title,status\n1,a,Alpha,created\n"
+
+
+def report_view_for(monkeypatch: pytest.MonkeyPatch, answers: dict) -> tuple:
+    """A ReportView whose fetches of each URL return ``answers[url]``.
+
+    An answer may be an asyncio.Future, which the fetch waits on.
+    """
+
+    async def fetch_text(_window, url: str):
+        answer = answers[url]
+        return await answer if isinstance(answer, asyncio.Future) else answer
+
+    monkeypatch.setattr(report, "fetch_text", fetch_text)
+    document = FakeDocument()
+    return report.ReportView(document, None, TWO_REPORTS), document
+
+
+def test_a_report_that_fails_to_load_leaves_none_of_the_last_ones_rows(
+    monkeypatch: pytest.MonkeyPatch, proxies: list
+) -> None:
+    view, document = report_view_for(
+        monkeypatch, {"/import.csv": (200, IMPORT_CSV), "/duplicates.csv": (500, "")}
+    )
+    asyncio.run(view.start())
+
+    asyncio.run(view.load("duplicates"))
+    document.getElementById("report-status").value = ""
+    view._on_status(None)
+
+    assert document.getElementById("report-table").hidden
+    assert document.getElementById("report-rows").children == []
+    assert document.getElementById("report-status").children == []
+    assert document.getElementById("report-range").textContent == "No rows"
+    assert document.getElementById("report-next").disabled
+
+
+def test_the_report_last_chosen_is_shown_when_an_earlier_one_lands_last(
+    monkeypatch: pytest.MonkeyPatch, proxies: list
+) -> None:
+    async def run() -> FakeDocument:
+        slow_import = asyncio.get_running_loop().create_future()
+        dupes_csv = "record,001,title,status\n1,b,Beta,skipped\n2,c,Gamma,skipped\n"
+        view, document = report_view_for(
+            monkeypatch,
+            {"/import.csv": slow_import, "/duplicates.csv": (200, dupes_csv)},
+        )
+        first = asyncio.ensure_future(view.load("import"))
+        await asyncio.sleep(0)
+        await view.load("duplicates")
+        slow_import.set_result((200, IMPORT_CSV))
+        await first
+        return document
+
+    document = asyncio.run(run())
+
+    assert len(document.getElementById("report-rows").children) == 2
+    assert document.getElementById("report-counts").textContent == "2 skipped"
+
+
+def test_the_job_page_waits_longer_after_each_failed_check(
+    proxies: list, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    answers = [(502, None)] * 5 + [(200, a_job())]
+
+    async def fetch_json(_window, _url: str, _method: str = "GET"):
+        return answers.pop(0)
+
+    async def show_report(_self) -> None:
+        pass
+
+    waits: list[float] = []
+    sleep = asyncio.sleep
+
+    async def no_wait(seconds: float) -> None:
+        waits.append(seconds)
+        await sleep(0)
+
+    monkeypatch.setattr(job_page, "fetch_json", fetch_json)
+    monkeypatch.setattr(job_page.JobPage, "show_report", show_report)
+    monkeypatch.setattr(asyncio, "sleep", no_wait)
+    document = FakeDocument()
+
+    asyncio.run(job_page.JobPage(document, FakeWindow(), JOB_CONFIG).start())
+
+    assert waits == [10, 20, 40, 60, 60]
+    assert document.getElementById("job-poll-status").textContent == ""
+
+
+def test_backoff_doubles_up_to_a_minute() -> None:
+    assert [job_page.backoff(5, failures) for failures in range(6)] == [
+        5,
+        10,
+        20,
+        40,
+        60,
+        60,
+    ]
+    assert job_page.backoff(10, 0) == 10
+    assert job_page.MAX_POLL_SECONDS == 60

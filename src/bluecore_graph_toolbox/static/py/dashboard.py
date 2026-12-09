@@ -33,6 +33,7 @@ NO_STORAGE = (
 EMPTY_JOBS = "No jobs yet. MARC to BIBFRAME jobs you and others run will show here."
 JOBS_FAILED = "Couldn't load jobs. Reload the page to try again."
 MORE_FAILED = "Couldn't load more jobs. Try again."
+REFRESH_FAILED = "Couldn't check for job updates. Trying again…"
 NEWER_TOOLBOX = "Saved by a newer Toolbox"
 
 # How often the Job status table is fetched again while a job is unfinished.
@@ -284,6 +285,8 @@ class JobStatus:
         # Requests sent; only the newest one's answer is shown, since a slow
         # refresh can land after a later Show more.
         self._sent = 0
+        # Refreshes in a row that failed, to wait longer before the next.
+        self.failures = 0
         self._more_listener: Any = None
 
     async def start(self) -> None:
@@ -297,16 +300,28 @@ class JobStatus:
             jobs = await self.refresh()
             if jobs is None or not any_unfinished(jobs):
                 return
-            await asyncio.sleep(JOBS_REFRESH_SECONDS)
+            await asyncio.sleep(marc_job.backoff(JOBS_REFRESH_SECONDS, self.failures))
 
     async def refresh(self) -> list[dict[str, Any]] | None:
-        """Fetch and show the jobs; None if the API failed."""
+        """Fetch and show the jobs; None if the first load failed.
+
+        A later failure keeps the rows shown and says so; the next refresh
+        tries again.
+        """
+        first = self._sent == 0
         body = await self._fetch_jobs()
         if body is _STALE:
             return self.jobs
         if body is None:
-            self._message(JOBS_FAILED)
-            return None
+            if first:
+                self._message(JOBS_FAILED)
+                return None
+            self.failures += 1
+            self._status(REFRESH_FAILED)
+            return self.jobs
+        if self.failures:
+            self.failures = 0
+            self._status("")
         return self._show(body)
 
     async def show_more(self) -> None:
