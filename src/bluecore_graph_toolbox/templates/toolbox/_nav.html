@@ -19,20 +19,17 @@
       {% if group.heading %}aria-labelledby="toolbox-nav-{{ loop.index }}"{% endif %}
     >
       {% for item in group["items"] %}
-      {% set classes = "toolbox-nav__item" ~ (" toolbox-nav__item--search" if item.search else "") %}
       <li>
         {% if item.href %}
         <a
-          class="{{ classes }}"
+          class="toolbox-nav__item"
           href="{{ item.href }}"
           {% if item.active %}aria-current="page"{% endif %}
         >
-          {% if item.search %}{% include "toolbox/_search_icon.html" %}{% endif %}
           <span class="toolbox-nav__label">{{ item.label }}</span>
         </a>
         {% else %}
-        <span class="{{ classes }}" aria-disabled="true">
-          {% if item.search %}{% include "toolbox/_search_icon.html" %}{% endif %}
+        <span class="toolbox-nav__item" aria-disabled="true">
           <span class="toolbox-nav__label">{{ item.label }}</span>
           <span class="toolbox-nav__note">{{ nav_unavailable_note }}</span>
         </span>

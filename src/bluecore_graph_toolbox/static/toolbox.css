@@ -14,7 +14,6 @@
   --toolbox-item-border: #1f80e1;
   --toolbox-item-fg: #24242b;
   --toolbox-item-hover-bg: #dbf4ff;
-  --toolbox-search-bg: #dbf4ff;
   --toolbox-current-bg: #003caf;
   --toolbox-current-fg: #fff;
   --toolbox-disabled-bg: #f4f4f4;
@@ -131,19 +130,6 @@ a.toolbox-nav__item:focus-visible {
   color: var(--toolbox-current-fg);
 }
 
-.toolbox-nav__item--search {
-  justify-content: center;
-  background: var(--toolbox-search-bg);
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-}
-
-.toolbox-nav__icon {
-  flex: none;
-}
-
 /* A tool without a page yet: visible, but clearly not a working link. */
 .toolbox-nav__item[aria-disabled="true"] {
   border-color: var(--toolbox-disabled-border);
@@ -155,18 +141,7 @@ a.toolbox-nav__item:focus-visible {
 .toolbox-nav__note {
   margin-left: auto;
   font-size: 10px;
-  font-weight: 400;
-  letter-spacing: normal;
-  text-transform: none;
   white-space: nowrap;
-}
-
-.toolbox-nav__item--search .toolbox-nav__note {
-  margin-left: 4px;
-}
-
-.toolbox-nav__item--search .toolbox-nav__note::before {
-  content: "· ";
 }
 
 /* Narrow screens: the menu sits above the page at full width. */

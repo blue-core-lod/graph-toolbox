@@ -227,7 +227,7 @@ templates.TemplateResponse(
 A menu item without a `path` has no page yet: it is shown disabled and marked
 "Coming soon" rather than linking somewhere that doesn't work. When a tool's
 page is ready, give its `NavItem` a `path` (relative to `/graph-toolbox`). Search
-stays plain "Search" until an AI-assisted search service actually exists.
+is part of the SPARQL page, not a menu item of its own.
 
 ## Dashboard
 
@@ -239,10 +239,9 @@ The Dashboard (`/graph-toolbox/`) has three collapsible sections:
   ([#45](https://github.com/blue-core-lod/graph-toolbox/issues/45)) lands.
 
 A saved entry opens on its tool's page with its id in the query string:
-`<Search page>?search=<id>` or `<tool page>?setting=<id>`. The tool page reads it
+`<SPARQL page>?search=<id>` or `<tool page>?setting=<id>`. The tool page reads it
 back with `store.get(kind, id)`. Until a tool has a page (see the menu), its
 entries are listed but not linked.
->>>>>>> 9c719a2 (Add dashboard view and navigation)
 
 ## MARC to BIBFRAME jobs
 

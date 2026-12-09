@@ -172,7 +172,7 @@ def test_destinations_follow_the_menu(
         nav.NavGroup(
             group.heading,
             tuple(
-                nav.NavItem(item.id, item.label, f"/{item.id}", item.search)
+                nav.NavItem(item.id, item.label, f"/{item.id}")
                 if item.path is None
                 else item
                 for item in group.items
@@ -184,7 +184,10 @@ def test_destinations_follow_the_menu(
 
     config = page.client_config("/graph-toolbox", "u")
 
-    assert config["searches"]["sparql"]["href"] == f"{root_path}/graph-toolbox/search"
+    assert (
+        config["searches"]["sparql"]["href"]
+        == f"{root_path}/graph-toolbox/sparql-update"
+    )
     assert (
         config["settings"]["bulk-update"]["href"]
         == f"{root_path}/graph-toolbox/sparql-update"

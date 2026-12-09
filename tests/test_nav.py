@@ -12,7 +12,7 @@ from bluecore_graph_toolbox import nav
 
 # Tools whose pages haven't shipped yet. When one does, give its NavItem a
 # path and move it out of this list.
-UNAVAILABLE = ["search", "sparql-update", "bulk-export"]
+UNAVAILABLE = ["marc-to-bibframe", "sparql-update", "bulk-export"]
 
 
 def items(menu: list[dict]) -> dict[str, dict]:
@@ -24,23 +24,17 @@ def test_menu_matches_the_design() -> None:
 
     assert [group["heading"] for group in menu] == [None, "Import or update", "Export"]
     assert [[item["label"] for item in group["items"]] for group in menu] == [
-        ["Dashboard", "Search"],
+        ["Dashboard"],
         ["MARC to BIBFRAME", "SPARQL update"],
         ["Bulk export"],
     ]
 
 
-def test_only_search_is_styled_as_search() -> None:
+def test_search_is_not_a_menu_item() -> None:
+    # Search is part of the SPARQL page, not a tool of its own.
     menu = items(nav.menu("/graph-toolbox", active="dashboard"))
 
-    assert [id for id, item in menu.items() if item["search"]] == ["search"]
-
-
-def test_search_does_not_promise_ai() -> None:
-    # No AI-assisted search service exists, so the menu mustn't offer one.
-    menu = items(nav.menu("/graph-toolbox", active="dashboard"))
-
-    assert "ai" not in menu["search"]["label"].lower()
+    assert "search" not in menu
 
 
 @pytest.mark.parametrize("active", sorted(nav.ITEM_IDS))
@@ -102,8 +96,7 @@ def test_unavailable_tools_are_not_links(html: str) -> None:
 
     assert len(links) == 2
     assert "Dashboard" in links[0]
-    assert "MARC to BIBFRAME" in links[1]
-    for label in ["Search", "SPARQL update", "Bulk export"]:
+    for label in ["MARC to BIBFRAME", "SPARQL update", "Bulk export"]:
         disabled = re.search(
             rf'<span class="[^"]*" aria-disabled="true">(?:(?!</li>).)*?{label}'
             rf"(?:(?!</li>).)*?{nav.UNAVAILABLE_NOTE}",
@@ -121,10 +114,3 @@ def test_groups_have_headings_that_label_their_lists(html: str) -> None:
             rf'<h2 class="toolbox-nav__heading" id="([^"]+)">{heading}</h2>', menu
         )
         assert f'aria-labelledby="{id}"' in menu
-
-
-def test_search_icon_is_hidden_from_screen_readers(html: str) -> None:
-    [icon] = re.findall(r'<svg class="toolbox-nav__icon"[^>]*>', nav_html(html))
-
-    assert 'aria-hidden="true"' in icon
-    assert 'focusable="false"' in icon
