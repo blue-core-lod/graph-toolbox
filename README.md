@@ -54,15 +54,17 @@ shows it in an iframe at `/plugin/graph-toolbox`; the app itself is mounted at
 | `GET /graph-toolbox/dashboard` | required | Dashboard (stub, [#45](https://github.com/blue-core-lod/graph-toolbox/issues/45)) |
 | `/graph-toolbox/marc-bibframe-operations/…` | required | MARC to BIBFRAME uploads and jobs, see [below](#marc-to-bibframe-jobs) |
 | `GET /graph-toolbox/sparql` | required | SPARQL Query and Update (stub, [#54](https://github.com/blue-core-lod/graph-toolbox/issues/54)) |
+| `GET /graph-toolbox/sparql/config` | required | Limits, RDF formats and resource kinds for the SPARQL page |
 | `GET /graph-toolbox/health` | none | `{"status", "version"}` |
 | `/graph-toolbox/static/…` | none | Toolbox and shared Blue Core assets |
 
 Each stub answers `{"application", "implemented": false, "issue"}` until its
 ticket replaces it. Errors from every route use one shape,
 `{"error": {"code", "message", "upstream_status", "request_id"}}`; details
-are logged under the `request_id`, never returned. The exception is a request
-FastAPI can't parse (a missing field, a wrong type), which gets FastAPI's
-own 422 body, `{"detail": [...]}`, naming each field at fault.
+are logged under the `request_id`, never returned. There are two exceptions, 
+both FastAPI's own `{"detail": ...}` body: a 401 when nobody is signed in to Airflow, 
+since Airflow refuses the request before the Toolbox sees it, and a 422 for a 
+request FastAPI can't parse (a missing field, a wrong type), naming each field at fault.
 
 The routes and their request and response shapes are in
 [`docs/openapi.json`](docs/openapi.json). The plugin doesn't serve it;
