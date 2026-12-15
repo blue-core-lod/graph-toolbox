@@ -23,9 +23,11 @@ MAX_GRAPH_TRIPLES = 500_000
 QUERY_TIMEOUT_SECONDS = 60
 MAX_RESULT_ROWS = 10_000
 
-# Bulk-update CSV uploads, enforced by the server. The URI limit
-# matches the bulk_update DAG's MAX_RESOURCES, so the Toolbox never accepts a
-# file that the DAG would reject.
+# Bulk-update CSV uploads, enforced by the server. The URI limit is a copy of
+# the bulk_update DAG's default MAX_RESOURCES in bluecore-workflows.
+# A deployment that sets BLUECORE_BULK_UPDATE_MAX in bluecore-workflows
+# should keep the two in step, or the Toolbox will accept files the DAG rejects
+# (or the reverse).
 BULK_UPDATE_SUFFIXES = frozenset({".csv"})
 MAX_BULK_UPDATE_BYTES = 1024**2
 MAX_BULK_UPDATE_URIS = 1000
