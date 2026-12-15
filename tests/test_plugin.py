@@ -6,6 +6,7 @@ import re
 from types import ModuleType
 
 from airflow.plugins_manager import AirflowPlugin
+from bluecore_airflow_common import HEADER_FOOTER_SCRIPT
 from fastapi.testclient import TestClient
 
 from bluecore_graph_toolbox import __version__
@@ -79,6 +80,9 @@ def test_landing_page_links_are_absolute(
             # the left-hand menu's Dashboard and MARC to BIBFRAME items
             f"{root_path}/graph-toolbox/",
             f"{root_path}/graph-toolbox/marc-to-bibframe",
+            # common's header/footer, served by bluecore-stack at the site
+            # root, so it has no Airflow root_path prefix
+            HEADER_FOOTER_SCRIPT,
         ]
     )
 
