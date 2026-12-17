@@ -2016,6 +2016,155 @@
         ]
       }
     },
+    "/sparql/resources/{kind}/{resource_id}": {
+      "get": {
+        "description": "One resource's RDF, for the page to add to its local graph.\n\nThe body is Blue Core's, unparsed, at most ``MAX_RDF_BYTES`` (413 past\nthat). ``X-Toolbox-Resource-Uri`` is the resource's public URI, so the page\ncan record what its graph holds without parsing the body. The page loads\none resource per request, so this route never serves the whole dataset.",
+        "operationId": "resource_sparql_resources__kind___resource_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "works",
+                "instances",
+                "hubs"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "resource_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Resource Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "turtle",
+              "enum": [
+                "turtle",
+                "json-ld",
+                "n-triples",
+                "xml"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "expand",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Expand",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/ld+json": {},
+              "application/n-triples": {},
+              "application/rdf+xml": {},
+              "text/turtle": {}
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/NotAuthenticated"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  ],
+                  "title": "Response 401 Resource Sparql Resources  Kind   Resource Id  Get"
+                }
+              }
+            },
+            "description": "Not signed in to Airflow (`detail`), or signed in but the session has expired upstream (`error.code` is `reauth_required`)"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Gateway Timeout"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Resource",
+        "tags": [
+          "sparql"
+        ]
+      }
+    },
     "/sparql/search": {
       "get": {
         "description": "One page of Blue Core keyword search results.\n\n``page`` starts at 1 and maps to the API's ``offset = (page - 1) *\nper_page``. Pages stay the same between requests as long as Blue Core's\nordering does: it sorts by relevance and breaks ties by record ID.\n``total`` is Blue Core's own count, and ``total`` and ``pages`` are null\nwhen the API doesn't send one. An empty ``q`` matches every resource of\nthe chosen type.",
