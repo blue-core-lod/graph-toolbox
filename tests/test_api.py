@@ -135,6 +135,7 @@ def test_no_route_runs_sparql_on_the_server(plugin: ModuleType) -> None:
         ("/sparql", "GET"),
         ("/sparql/config", "GET"),
         ("/sparql/search", "GET"),
+        ("/sparql/resources/{kind:entity_kind}/{resource_id:uuid}", "GET"),
     }
 
 
