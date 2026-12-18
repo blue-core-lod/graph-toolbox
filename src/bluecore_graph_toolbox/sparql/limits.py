@@ -35,7 +35,7 @@ MAX_BULK_UPDATE_URIS = 1000
 # The RDF formats the page can ask for, mapping the Toolbox's names to
 # Blue Core's ``format`` values. The Toolbox uses the media-type names that
 # RDFLib's parser takes, and Blue Core uses file extensions.
-RDF_FORMATS = {"turtle": "ttl", "json-ld": "jsonld", "n-triples": "nt"}
+RDF_FORMATS = {"turtle": "ttl", "json-ld": "jsonld", "n-triples": "nt", "xml": "rdf"}
 
 # The kinds of Blue Core resource that search returns and the page can load.
 ENTITY_KINDS = ("works", "instances", "hubs")
