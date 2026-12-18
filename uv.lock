@@ -346,7 +346,7 @@ wheels = [
 
 [[package]]
 name = "bluecore-airflow-common"
-version = "0.2.1"
+version = "0.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "apache-airflow" },
@@ -354,10 +354,11 @@ dependencies = [
     { name = "bluecore-client" },
     { name = "httpx" },
     { name = "pydantic" },
+    { name = "rdflib" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e3/e2/fcf00cc6fa307a6750c86c6c6969733b3ef122960652ac28af5b9b1d55b2/bluecore_airflow_common-0.2.1.tar.gz", hash = "sha256:fe4a5c3977d0929392170480be76ab837def1af35e89f1d6019618b3b13c539c", size = 19759, upload-time = "2026-11-30T16:47:14.758Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/22/cb/1b541f3d40feea0f6b9ae06e4d34ee938823b16e214d53bad22941d2f985/bluecore_airflow_common-0.4.0.tar.gz", hash = "sha256:3d7f35ef3de8368d40e0bfad0392844fafd873a16e461ccf0cc7f5a3b08a47cf", size = 25470, upload-time = "2026-12-16T16:57:20.544Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c0/ae/76be38c77f37eaa14b7965989d154d216347e4d98cb3467ac2649f79a836/bluecore_airflow_common-0.2.1-py3-none-any.whl", hash = "sha256:bd7d0a0e6f9f9403aaa3f839f6dd2df29e9a4b507c53010777c9097221caf751", size = 25640, upload-time = "2026-11-30T16:47:13.777Z" },
+    { url = "https://files.pythonhosted.org/packages/4a/2c/871da3c4c6f3ef65c5eb89af4a0497003e8809034d9192f42de4f7ab7b2f/bluecore_airflow_common-0.4.0-py3-none-any.whl", hash = "sha256:3914b6f680ea9fd54f29b09537dd82ba27610f655a7d494e4fc855e731787270", size = 32370, upload-time = "2026-12-16T16:57:19.474Z" },
 ]
 
 [[package]]
@@ -397,7 +398,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "apache-airflow", specifier = ">=3.2.0,<4" },
-    { name = "bluecore-airflow-common", specifier = ">=0.2.0" },
+    { name = "bluecore-airflow-common", specifier = ">=0.4.0" },
     { name = "jinja2", specifier = ">=3.1.6" },
     { name = "marc-bibframe", specifier = ">=0.2.1" },
 ]
