@@ -19,14 +19,26 @@ from itertools import islice
 from typing import Any
 
 from pyparsing import ParseException
-from rdflib import BNode, Graph, Literal
+from rdflib import BNode, Graph, Literal, URIRef
 from rdflib.namespace import RDF
-from rdflib.plugins.sparql import prepareQuery
+from rdflib.plugins.sparql import prepareQuery, prepareUpdate
 from rdflib.plugins.sparql.parser import parseUpdate
 from rdflib.plugins.sparql.parserutils import CompValue
+from rdflib.plugins.sparql.sparql import Update
 
 # The format names /sparql/config sends, mapped to RDFLib's parser names.
 PARSERS = {"turtle": "turtle", "json-ld": "json-ld", "n-triples": "nt", "xml": "xml"}
+
+# The update check is a copy of check_query in bluecore-airflow-common, which
+# the page can't import. Keep the names, rules and messages the same: a test
+# runs both copies over the same cases, so a difference fails it.
+ALLOWED_OPERATIONS = frozenset({"Modify", "DeleteWhere", "InsertData", "DeleteData"})
+FORBIDDEN_NODES = frozenset({"Graph", "GraphGraphPattern", "ServiceGraphPattern"})
+_PARSE_ERROR_LIMIT = 300
+
+# How many added and removed triples a preview lists for each resource. The
+# counts are always exact. It matches the bulk_update DAG's MAX_DIFF_TRIPLES.
+SAMPLE_TRIPLES = 10
 
 
 class RdfError(Exception):
@@ -62,6 +74,7 @@ class LocalGraph:
         self._now = now or (lambda: datetime.now(UTC).isoformat(timespec="seconds"))
         self._graph = Graph()
         self._formats: dict[str, str] = {}
+        self._texts: dict[str, str] = {}
         self._loaded_at: str | None = None
 
     def __len__(self) -> int:
@@ -97,6 +110,7 @@ class LocalGraph:
             )
         self._graph += parsed
         self._formats[source_uri] = fmt
+        self._texts[source_uri] = data
         self._loaded_at = self._now()
         return added
 
@@ -152,6 +166,45 @@ class LocalGraph:
             "truncated": len(triples) > self.max_rows,
         }
 
+    def preview_update(self, text: str) -> dict[str, Any]:
+        """Try a SPARQL UPDATE on each loaded resource, without changing any.
+
+        The update is checked first, the way the server and the DAG check it,
+        and a refused one raises QueryError. Then, like the bulk_update DAG,
+        it runs once per resource, against that resource's triples alone,
+        with ``?resource`` bound to its URI. Each resource is parsed again
+        from the text it was loaded from, so it has its own blank nodes, and
+        the update only ever changes that throwaway copy.
+
+        ``resources`` has one entry per loaded resource, in load order: its
+        ``uri`` with ``added_count``, ``removed_count``, up to
+        ``SAMPLE_TRIPLES`` of each in ``added`` and ``removed`` (as
+        N-Triples terms), and ``truncated``. A resource the update fails on
+        has ``error`` in place of the counts.
+        """
+        prepared = check_update(text)
+        return {
+            "resources": [
+                self._preview(source, fmt, prepared)
+                for source, fmt in self._formats.items()
+            ]
+        }
+
+    def _preview(self, source: str, fmt: str, prepared: Update) -> dict[str, Any]:
+        """One resource's preview: what the update adds and removes."""
+        before = Graph()
+        before.parse(data=self._texts[source], format=PARSERS[fmt])
+        after = Graph()
+        after += before
+        # An update can fail on one resource and not the next, so a failure
+        # is reported for that resource instead of stopping the preview.
+        try:
+            after.update(prepared, initBindings={"resource": URIRef(source)})
+            diff = _diff(set(after) - set(before), set(before) - set(after))
+        except Exception as err:  # noqa: BLE001
+            return {"uri": source, "error": f"The update failed: {err}"}
+        return {"uri": source, **diff}
+
     @property
     def scope(self) -> dict[str, Any]:
         """What the graph holds, as JSON. Saved definitions refer to it.
@@ -205,6 +258,81 @@ class LocalGraph:
                 lambda: _type_counts(graph),
             ),
         }
+
+
+def check_update(text: str) -> Update:
+    """Parse a SPARQL UPDATE and refuse what a bulk update can't run.
+
+    A copy of check_query in bluecore-airflow-common, with QueryError in
+    place of QueryRejected. Returns the prepared update.
+    """
+    if not text or not text.strip():
+        raise QueryError("Missing SPARQL update query")
+    try:
+        prepared = prepareUpdate(text)
+    except Exception as err:
+        reason = str(err)[:_PARSE_ERROR_LIMIT]
+        raise QueryError(f"Could not parse SPARQL update: {reason}") from err
+    for operation in prepared.algebra:
+        if operation.name not in ALLOWED_OPERATIONS:
+            raise QueryError(
+                f"{operation.name} is not allowed in a bulk update: use "
+                "INSERT/DELETE ... WHERE, DELETE WHERE, INSERT DATA or DELETE DATA"
+            )
+        # dict.get, because CompValue.get returns the key for a missing key.
+        if dict.get(operation, "withClause") is not None:
+            raise QueryError(
+                "WITH is not allowed in a bulk update: the update always applies "
+                "to the resource being updated"
+            )
+        if dict.get(operation, "using") is not None:
+            raise QueryError(
+                "USING is not allowed in a bulk update: the update reads and "
+                "writes the resource's own triples, not another graph"
+            )
+        _check_no_named_graphs(operation, set())
+    return prepared
+
+
+def _check_no_named_graphs(node: Any, seen: set[int]) -> None:
+    """Raise if any part of an operation names a graph or a remote service."""
+    if id(node) in seen:
+        return
+    seen.add(id(node))
+    match node:
+        case CompValue(name=name) if name in FORBIDDEN_NODES:
+            raise QueryError(
+                "GRAPH and SERVICE are not allowed in a bulk update: the update "
+                "applies to the resource's own triples"
+            )
+        case dict():
+            for key, value in node.items():
+                # quads maps a graph URI to triples, so it only comes from GRAPH.
+                if key == "quads" and value:
+                    raise QueryError(
+                        "GRAPH is not allowed in a bulk update: the update "
+                        "applies to the resource's own triples"
+                    )
+                _check_no_named_graphs(value, seen)
+        case list() | tuple() | set():
+            for value in node:
+                _check_no_named_graphs(value, seen)
+
+
+def _diff(added: set[Any], removed: set[Any]) -> dict[str, Any]:
+    """The counts and a sample of the triples an update adds and removes."""
+
+    def sample(triples: set[Any]) -> list[str]:
+        ordered = sorted(triples, key=str)[:SAMPLE_TRIPLES]
+        return [" ".join(term.n3() for term in triple) for triple in ordered]
+
+    return {
+        "added_count": len(added),
+        "removed_count": len(removed),
+        "added": sample(added),
+        "removed": sample(removed),
+        "truncated": len(added) > SAMPLE_TRIPLES or len(removed) > SAMPLE_TRIPLES,
+    }
 
 
 def _parse_message(text: str, err: ParseException) -> str:
