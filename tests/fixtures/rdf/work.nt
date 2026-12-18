@@ -1,0 +1,12 @@
+<https://bcld.info/works/b38bb359-4468-46d5-85e6-4bf9442432d5> <http://id.loc.gov/ontologies/bibframe/contribution> _:Ncc0ebff54e04493381305261bc02ce59 .
+_:N57ccb0bee0d045f4a4671d5ac9b3adb2 <http://www.w3.org/2000/01/rdf-schema#label> "Holidays--Fiction"@en .
+_:N1a2813c595d842bab1c3360faf4da03d <http://id.loc.gov/ontologies/bibframe/mainTitle> "Hip, hip, hooray! Every day is a holiday!"@en .
+<https://bcld.info/works/b38bb359-4468-46d5-85e6-4bf9442432d5> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://id.loc.gov/ontologies/bibframe/Work> .
+_:Ncc0ebff54e04493381305261bc02ce59 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://id.loc.gov/ontologies/bibframe/Contribution> .
+_:Ncc0ebff54e04493381305261bc02ce59 <http://id.loc.gov/ontologies/bibframe/role> <http://id.loc.gov/vocabulary/relators/aut> .
+_:N57ccb0bee0d045f4a4671d5ac9b3adb2 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://id.loc.gov/ontologies/bibframe/Topic> .
+<https://bcld.info/works/b38bb359-4468-46d5-85e6-4bf9442432d5> <http://id.loc.gov/ontologies/bibframe/subject> _:N57ccb0bee0d045f4a4671d5ac9b3adb2 .
+<https://bcld.info/works/b38bb359-4468-46d5-85e6-4bf9442432d5> <http://id.loc.gov/ontologies/bibframe/hasInstance> <https://bcld.info/instances/3dbdedd4-c280-48f7-bd3e-598fed773321> .
+_:N1a2813c595d842bab1c3360faf4da03d <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://id.loc.gov/ontologies/bibframe/Title> .
+<https://bcld.info/works/b38bb359-4468-46d5-85e6-4bf9442432d5> <http://id.loc.gov/ontologies/bibframe/title> _:N1a2813c595d842bab1c3360faf4da03d .
+_:Ncc0ebff54e04493381305261bc02ce59 <http://id.loc.gov/ontologies/bibframe/agent> <http://id.loc.gov/rwo/agents/n85064710> .

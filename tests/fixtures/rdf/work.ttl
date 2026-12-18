@@ -1,0 +1,13 @@
+@prefix bf: <http://id.loc.gov/ontologies/bibframe/> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+<https://bcld.info/works/b38bb359-4468-46d5-85e6-4bf9442432d5> a bf:Work ;
+    bf:contribution [ a bf:Contribution ;
+            bf:agent <http://id.loc.gov/rwo/agents/n85064710> ;
+            bf:role <http://id.loc.gov/vocabulary/relators/aut> ] ;
+    bf:hasInstance <https://bcld.info/instances/3dbdedd4-c280-48f7-bd3e-598fed773321> ;
+    bf:subject [ a bf:Topic ;
+            rdfs:label "Holidays--Fiction"@en ] ;
+    bf:title [ a bf:Title ;
+            bf:mainTitle "Hip, hip, hooray! Every day is a holiday!"@en ] .
+

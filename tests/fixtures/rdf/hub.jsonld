@@ -1,0 +1,41 @@
+[
+  {
+    "@id": "https://bcld.info/hubs/69bf898e-12dc-4fe7-938c-540c0575185a",
+    "@type": [
+      "http://id.loc.gov/ontologies/bibframe/Hub"
+    ],
+    "http://id.loc.gov/ontologies/bibframe/relation": [
+      {
+        "@id": "_:N2dc6c6dde8b14d1291265f3c476554eb"
+      }
+    ],
+    "http://id.loc.gov/ontologies/bibframe/title": [
+      {
+        "@id": "_:Nde2b48c282e5437d96e836cdfca9c3e6"
+      }
+    ]
+  },
+  {
+    "@id": "_:N2dc6c6dde8b14d1291265f3c476554eb",
+    "@type": [
+      "http://id.loc.gov/ontologies/bibframe/Relation"
+    ],
+    "http://id.loc.gov/ontologies/bibframe/associatedResource": [
+      {
+        "@id": "https://bcld.info/works/b38bb359-4468-46d5-85e6-4bf9442432d5"
+      }
+    ]
+  },
+  {
+    "@id": "_:Nde2b48c282e5437d96e836cdfca9c3e6",
+    "@type": [
+      "http://id.loc.gov/ontologies/bibframe/Title"
+    ],
+    "http://id.loc.gov/ontologies/bibframe/mainTitle": [
+      {
+        "@language": "en",
+        "@value": "Hip, hip, hooray! Every day is a holiday!"
+      }
+    ]
+  }
+]

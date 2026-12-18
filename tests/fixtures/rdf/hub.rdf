@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rdf:RDF
+   xmlns:bf="http://id.loc.gov/ontologies/bibframe/"
+   xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+>
+  <rdf:Description rdf:nodeID="N2dc6c6dde8b14d1291265f3c476554eb">
+    <rdf:type rdf:resource="http://id.loc.gov/ontologies/bibframe/Relation"/>
+    <bf:associatedResource rdf:resource="https://bcld.info/works/b38bb359-4468-46d5-85e6-4bf9442432d5"/>
+  </rdf:Description>
+  <rdf:Description rdf:about="https://bcld.info/hubs/69bf898e-12dc-4fe7-938c-540c0575185a">
+    <rdf:type rdf:resource="http://id.loc.gov/ontologies/bibframe/Hub"/>
+    <bf:relation rdf:nodeID="N2dc6c6dde8b14d1291265f3c476554eb"/>
+    <bf:title rdf:nodeID="Nde2b48c282e5437d96e836cdfca9c3e6"/>
+  </rdf:Description>
+  <rdf:Description rdf:nodeID="Nde2b48c282e5437d96e836cdfca9c3e6">
+    <rdf:type rdf:resource="http://id.loc.gov/ontologies/bibframe/Title"/>
+    <bf:mainTitle xml:lang="en">Hip, hip, hooray! Every day is a holiday!</bf:mainTitle>
+  </rdf:Description>
+</rdf:RDF>

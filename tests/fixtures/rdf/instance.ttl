@@ -1,0 +1,12 @@
+@prefix bf: <http://id.loc.gov/ontologies/bibframe/> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix sinopia: <http://sinopia.io/vocabulary/> .
+
+<https://bcld.info/instances/3dbdedd4-c280-48f7-bd3e-598fed773321> a bf:Instance ;
+    bf:identifiedBy [ a bf:Isbn ;
+            rdf:value "0063290146" ] ;
+    bf:instanceOf <https://bcld.info/works/b38bb359-4468-46d5-85e6-4bf9442432d5> ;
+    bf:title [ a bf:Title ;
+            bf:mainTitle "Hip, hip, hooray! Every day is a holiday!"@en ] ;
+    sinopia:hasResourceTemplate <https://bcld.info/profiles/874ae073-c640-4d03-88f0-1da8a5a1dfa1/versions/122356> .
+

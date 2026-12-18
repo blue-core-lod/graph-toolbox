@@ -1,0 +1,8 @@
+@prefix bf: <http://id.loc.gov/ontologies/bibframe/> .
+
+<https://bcld.info/hubs/69bf898e-12dc-4fe7-938c-540c0575185a> a bf:Hub ;
+    bf:relation [ a bf:Relation ;
+            bf:associatedResource <https://bcld.info/works/b38bb359-4468-46d5-85e6-4bf9442432d5> ] ;
+    bf:title [ a bf:Title ;
+            bf:mainTitle "Hip, hip, hooray! Every day is a holiday!"@en ] .
+
