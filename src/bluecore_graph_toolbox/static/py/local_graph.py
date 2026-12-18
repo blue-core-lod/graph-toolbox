@@ -15,13 +15,17 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, datetime
+from itertools import islice
 from typing import Any
 
-from rdflib import Graph
+from pyparsing import ParseException
+from rdflib import BNode, Graph, Literal
 from rdflib.namespace import RDF
+from rdflib.plugins.sparql import prepareQuery
+from rdflib.plugins.sparql.parser import parseUpdate
+from rdflib.plugins.sparql.parserutils import CompValue
 
 # The format names /sparql/config sends, mapped to RDFLib's parser names.
-# RDFLib has no parser called "n-triples", so it can't pass straight through.
 PARSERS = {"turtle": "turtle", "json-ld": "json-ld", "n-triples": "nt", "xml": "xml"}
 
 
@@ -31,6 +35,10 @@ class RdfError(Exception):
     def __init__(self, source: str, message: str) -> None:
         super().__init__(f"{source}: {message}")
         self.source = source
+
+
+class QueryError(Exception):
+    """A query was refused or failed. The message says why, for the user."""
 
 
 class LocalGraph:
@@ -45,10 +53,12 @@ class LocalGraph:
         *,
         max_resources: int,
         max_triples: int,
+        max_rows: int,
         now: Callable[[], str] | None = None,
     ) -> None:
         self.max_resources = max_resources
         self.max_triples = max_triples
+        self.max_rows = max_rows
         self._now = now or (lambda: datetime.now(UTC).isoformat(timespec="seconds"))
         self._graph = Graph()
         self._formats: dict[str, str] = {}
@@ -89,6 +99,58 @@ class LocalGraph:
         self._formats[source_uri] = fmt
         self._loaded_at = self._now()
         return added
+
+    def query(self, text: str) -> dict[str, Any]:
+        """Run a SELECT, CONSTRUCT, ASK or DESCRIBE query against the graph.
+
+        The result is JSON, keyed by ``form``:
+
+        - ``select``: ``vars``, and ``rows`` with one dict per row that maps a
+          variable to a term (unbound variables are left out). Each term is
+          ``{type, value}`` plus ``datatype`` or ``xml:lang``, the shape of
+          SPARQL's JSON results.
+        - ``ask``: ``boolean``.
+        - ``construct`` or ``describe``: ``turtle``, the result graph, and
+          ``triples``, its size.
+
+        Rows and result triples stop at ``max_rows``, and ``truncated`` says
+        whether more were cut off. UPDATE operations and SERVICE are refused
+        with QueryError, and so is text that isn't a query.
+        """
+        if not text.strip():
+            raise QueryError("Enter a query to run.")
+        try:
+            prepared = prepareQuery(text)
+        except ParseException as err:
+            raise QueryError(_parse_message(text, err)) from err
+        if _uses_service(prepared.algebra):
+            raise QueryError(
+                "SERVICE isn't allowed. Queries run only against the loaded graph."
+            )
+        try:
+            result = self._graph.query(prepared)
+            if result.type == "ASK":
+                return {"form": "ask", "boolean": bool(result.askAnswer)}
+            if result.type == "SELECT":
+                rows = list(islice(result, self.max_rows + 1))
+                return {
+                    "form": "select",
+                    "vars": [str(var) for var in result.vars],
+                    "rows": [_row(row) for row in rows[: self.max_rows]],
+                    "truncated": len(rows) > self.max_rows,
+                }
+            triples = list(islice(result.graph, self.max_rows + 1))
+        except Exception as err:  # A query can fail while it runs, too.
+            raise QueryError(f"The query failed: {err}") from err
+        found = Graph()
+        for triple in triples[: self.max_rows]:
+            found.add(triple)
+        return {
+            "form": result.type.lower(),
+            "turtle": found.serialize(format="turtle"),
+            "triples": len(found),
+            "truncated": len(triples) > self.max_rows,
+        }
 
     @property
     def scope(self) -> dict[str, Any]:
@@ -145,7 +207,46 @@ class LocalGraph:
         }
 
 
+def _parse_message(text: str, err: ParseException) -> str:
+    """A readable message for text that doesn't parse as a query."""
+    try:
+        parseUpdate(text)
+    except ParseException:
+        return f"This isn't a valid query, at line {err.lineno}, column {err.col}: {err.msg}"
+    return "This is an UPDATE. Use the update preview to try it on the graph."
+
+
+def _row(row: Any) -> dict[str, dict[str, str]]:
+    """One SELECT row, mapping each bound variable to its term."""
+    return {str(var): _term(term) for var, term in row.asdict().items()}
+
+
+def _term(term: Any) -> dict[str, str]:
+    """A term in the shape of SPARQL 1.1's JSON results."""
+    if isinstance(term, Literal):
+        found = {"type": "literal", "value": str(term)}
+        if term.language:
+            found["xml:lang"] = term.language
+        elif term.datatype:
+            found["datatype"] = str(term.datatype)
+        return found
+    if isinstance(term, BNode):
+        return {"type": "bnode", "value": str(term)}
+    return {"type": "uri", "value": str(term)}
+
+
 def _type_counts(graph: Graph) -> dict[str, int]:
     """The number of subjects of each ``rdf:type``, sorted by type URI."""
     counts = Counter(str(type_) for _, type_ in graph.subject_objects(RDF.type))
     return dict(sorted(counts.items()))
+
+
+def _uses_service(node: Any) -> bool:
+    """Whether a query's algebra has a SERVICE anywhere in it."""
+    if isinstance(node, CompValue):
+        if node.name == "ServiceGraphPattern":
+            return True
+        return any(_uses_service(value) for value in node.values())
+    if isinstance(node, list | tuple):
+        return any(_uses_service(value) for value in node)
+    return False
