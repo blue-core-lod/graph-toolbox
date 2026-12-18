@@ -31,7 +31,7 @@ INSTANCE = "https://bcld.info/instances/3dbdedd4-c280-48f7-bd3e-598fed773321"
 HUB = "https://bcld.info/hubs/69bf898e-12dc-4fe7-938c-540c0575185a"
 
 # Each fixture's URI and the number of triples in it.
-RESOURCES = {"work": (WORK, 12), "instance": (INSTANCE, 8), "hub": (HUB, 7)}
+RESOURCES = {"work": (WORK, 12), "instance": (INSTANCE, 9), "hub": (HUB, 7)}
 
 # Two triples with no blank nodes, so loading them twice adds nothing new.
 PLAIN_NT = (
@@ -207,7 +207,7 @@ def test_refuses_one_triple_over_the_limit() -> None:
     graph.load(_read("work"), "turtle", WORK)
     before = graph.scope
 
-    with pytest.raises(local_graph.RdfError, match="its 8 triples .* limit of 19"):
+    with pytest.raises(local_graph.RdfError, match="its 9 triples .* limit of 19"):
         graph.load(_read("instance"), "turtle", INSTANCE)
 
     _assert_unchanged(graph, before)
@@ -299,10 +299,10 @@ def test_summary_of_the_loaded_fixtures() -> None:
     summary = graph.summary()
 
     assert {name: metric["value"] for name, metric in summary.items()} == {
-        "triples": 27,
+        "triples": 28,
         "subjects": 10,
-        "predicates": 14,
-        "objects": 22,
+        "predicates": 15,
+        "objects": 23,
         "entity_types": {
             f"{BF}Contribution": 1,
             f"{BF}Hub": 1,

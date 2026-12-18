@@ -18,6 +18,11 @@
       {
         "@id": "_:Nd00f5b88b8a345fab0af23cf35255562"
       }
+    ],
+    "http://sinopia.io/vocabulary/hasResourceTemplate": [
+      {
+        "@id": "https://bcld.info/profiles/874ae073-c640-4d03-88f0-1da8a5a1dfa1/versions/122356"
+      }
     ]
   },
   {
