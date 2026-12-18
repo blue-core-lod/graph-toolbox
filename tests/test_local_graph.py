@@ -13,8 +13,13 @@ import itertools
 import pathlib
 import sys
 from types import ModuleType
+from typing import Any
 
 import pytest
+from bluecore_airflow_common.integration.sparql_update import (
+    QueryRejected,
+    check_query,
+)
 
 from bluecore_graph_toolbox.plugin import STATIC_DIR
 from bluecore_graph_toolbox.sparql import limits
@@ -516,3 +521,230 @@ def test_an_empty_graph_can_be_queried() -> None:
 
     assert result["rows"] == []
     assert result["truncated"] is False
+
+
+# ---- Update check --------------------------------------------------------
+
+# Two operations in one request, which the DAG accepts.
+SEVERAL_OPERATIONS = PREFIX_BF + (
+    "DELETE WHERE { ?resource bf:note ?n } ;"
+    f" INSERT DATA {{ <{WORK}> bf:note 'new' }}"
+)
+SERVICE_UPDATE = PREFIX_BF + (
+    "INSERT { ?resource bf:note 'x' }"
+    " WHERE { SERVICE <http://example.com/sparql> { ?resource ?p ?o } }"
+)
+
+# The cases from bluecore-airflow-common's own check_query tests
+# (tests/test_sparql_update.py). Its wheel doesn't ship them, so they're
+# copied here and run through both copies of the check.
+UPDATE_CASES = [
+    # Accepted
+    PREFIX_BF
+    + (
+        "DELETE { ?resource bf:note ?note . ?note ?p ?o }"
+        " WHERE { ?resource bf:note ?note . ?note ?p ?o }"
+    ),
+    PREFIX_BF + "DELETE WHERE { ?s bf:note ?n }",
+    PREFIX_BF + "INSERT { ?resource bf:note 'x' } WHERE { ?resource a bf:Work }",
+    f"INSERT DATA {{ <{WORK}> <{BF}note> 'a' }}",
+    f"DELETE DATA {{ <{WORK}> <{BF}note> 'a' }}",
+    SEVERAL_OPERATIONS,
+    (
+        "# DROP ALL, SERVICE, GRAPH\n"
+        "INSERT DATA { <http://x> <http://y> 'DROP GRAPH <http://g> SERVICE' }"
+    ),
+    # Refused
+    "",
+    "   ",
+    "DELETE WHERE { ?s ?p",
+    "SELECT * WHERE { ?s ?p ?o }",
+    "DELETE WHERE { " + "?s <http://example.com/p> ?o . " * 500 + "!!!",
+    "DROP ALL",
+    "drop all",
+    "# just a comment\nDrOp AlL",
+    "DROP GRAPH <http://example.com/g>",
+    "CLEAR DEFAULT",
+    "LOAD <http://example.com/data.ttl>",
+    "ADD DEFAULT TO GRAPH <http://example.com/g>",
+    "MOVE DEFAULT TO GRAPH <http://example.com/g>",
+    "COPY DEFAULT TO GRAPH <http://example.com/g>",
+    "CREATE GRAPH <http://example.com/g>",
+    "WITH <http://example.com/g> DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }",
+    "DELETE { GRAPH <http://example.com/g> { ?s ?p ?o } } WHERE { ?s ?p ?o }",
+    "DELETE { ?s ?p ?o } WHERE { GRAPH <http://example.com/g> { ?s ?p ?o } }",
+    "INSERT DATA { GRAPH <http://example.com/g> { <http://x> <http://y> 'z' } }",
+    (
+        "DELETE { ?s ?p ?o } WHERE { ?s ?p ?o"
+        " FILTER NOT EXISTS { GRAPH <http://example.com/g> { ?s ?p ?o } } }"
+    ),
+    (
+        "DELETE { ?s ?p ?o } WHERE { ?s ?p ?o"
+        " FILTER NOT EXISTS { GRAPH ?g { ?s ?p ?o } } }"
+    ),
+    (
+        "DELETE { ?s ?p ?o } WHERE { ?s ?p ?o"
+        " FILTER EXISTS { GRAPH <http://example.com/g> { ?s ?p ?o } } }"
+    ),
+    SERVICE_UPDATE,
+    "insert { ?r <http://x/> 1 } where { service <http://e/> { ?r ?p ?o } }",
+    (
+        "PREFIX ex: <http://example.org/> INSERT { ?resource ex:injected ?v }"
+        " USING <http://example.com/side.ttl> WHERE { ?resource ex:injected ?v }"
+    ),
+    (
+        "INSERT { ?s <http://x/> 1 } USING NAMED <http://example.com/g>"
+        " WHERE { ?s ?p ?o }"
+    ),
+    "INSERT DATA { <http://x> <http://y> 'z' }; DROP ALL",
+]
+
+
+def _outcome(check: Any, error: type[Exception], text: str) -> str:
+    """ "accepted", or the message the check refused the text with."""
+    try:
+        check(text)
+    except error as err:
+        return str(err)
+    return "accepted"
+
+
+@pytest.mark.parametrize("text", UPDATE_CASES)
+def test_update_check_matches_common(text: str) -> None:
+    # Same accept or refuse, and the same message, as common's check_query.
+    ours = _outcome(local_graph.check_update, local_graph.QueryError, text)
+
+    assert ours == _outcome(check_query, QueryRejected, text)
+
+
+def test_update_check_returns_every_operation() -> None:
+    prepared = local_graph.check_update(SEVERAL_OPERATIONS)
+
+    assert [op.name for op in prepared.algebra] == ["DeleteWhere", "InsertData"]
+
+
+# ---- Update preview ------------------------------------------------------
+
+# Swaps each resource's title for a note: 1 triple added, 3 removed.
+RETITLE = PREFIX_BF + (
+    "DELETE { ?resource bf:title ?t . ?t ?p ?o }"
+    " INSERT { ?resource bf:note 'retitled' }"
+    " WHERE { ?resource bf:title ?t . ?t ?p ?o }"
+)
+
+
+def _note(uri: str, text: str) -> str:
+    """A bf:note triple as the preview writes it."""
+    return f'<{uri}> <{BF}note> "{text}"'
+
+
+def test_preview_leaves_the_graph_unchanged() -> None:
+    graph = _loaded()
+    scope, summary = graph.scope, graph.summary()
+
+    graph.preview_update(RETITLE)
+
+    assert graph.scope == scope
+    assert graph.summary() == summary
+
+
+def test_preview_counts_each_resource() -> None:
+    resources = _loaded().preview_update(RETITLE)["resources"]
+
+    assert [r["uri"] for r in resources] == [WORK, INSTANCE, HUB]
+    for resource in resources:
+        uri = resource["uri"]
+        assert resource["added_count"] == 1
+        assert resource["removed_count"] == 3
+        assert resource["added"] == [_note(uri, "retitled")]
+        assert any(t.startswith(f"<{uri}> <{BF}title> _:") for t in resource["removed"])
+        assert any(f'"{TITLE}"@en' in t for t in resource["removed"])
+        assert resource["truncated"] is False
+
+
+def test_preview_binds_resource_to_each_uri() -> None:
+    # With nothing to match, only the binding gives ?resource a value.
+    resources = _loaded().preview_update(
+        PREFIX_BF + "INSERT { ?resource bf:note 'seen' } WHERE {}"
+    )["resources"]
+
+    assert [r["added"] for r in resources] == [
+        [_note(uri, "seen")] for uri in (WORK, INSTANCE, HUB)
+    ]
+
+
+def test_preview_runs_on_each_resource_alone() -> None:
+    # Only the Work says bf:hasInstance, though all three are loaded.
+    resources = _loaded().preview_update(
+        PREFIX_BF + "DELETE WHERE { ?s bf:hasInstance ?i }"
+    )["resources"]
+
+    assert [r["removed_count"] for r in resources] == [1, 0, 0]
+
+
+def test_preview_runs_every_operation() -> None:
+    # The second operation sees what the first one added.
+    resources = _loaded().preview_update(
+        PREFIX_BF + "INSERT { ?resource bf:note 'a' } WHERE {} ;"
+        " DELETE { ?resource bf:note 'a' } INSERT { ?resource bf:note 'b' }"
+        " WHERE { ?resource bf:note 'a' }"
+    )["resources"]
+
+    for resource in resources:
+        assert resource["added"] == [_note(resource["uri"], "b")]
+        assert resource["removed_count"] == 0
+
+
+def test_preview_samples_but_counts_every_triple() -> None:
+    work = _loaded().preview_update("DELETE WHERE { ?s ?p ?o }")["resources"][0]
+
+    assert work["removed_count"] == RESOURCES["work"][1]
+    assert len(work["removed"]) == local_graph.SAMPLE_TRIPLES
+    assert work["truncated"] is True
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("", "Missing SPARQL update query"),
+        ("DROP ALL", "Drop is not allowed"),
+        ("SELECT * WHERE { ?s ?p ?o }", "Could not parse SPARQL update"),
+        (SERVICE_UPDATE, "GRAPH and SERVICE are not allowed"),
+    ],
+    ids=["blank", "drop", "select", "service"],
+)
+def test_refused_update_previews_nothing(
+    text: str, message: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    graph = _loaded()
+
+    def preview(*args: Any) -> None:
+        raise AssertionError("previewed a refused update")
+
+    monkeypatch.setattr(graph, "_preview", preview)
+
+    with pytest.raises(local_graph.QueryError, match=message):
+        graph.preview_update(text)
+
+
+@pytest.mark.parametrize(
+    "expression",
+    ["REGEX('a', '[')", "URI(' not a uri')"],
+    ids=["bad-regex", "bad-uri"],
+)
+def test_an_update_failing_on_one_resource_spares_the_rest(expression: str) -> None:
+    # Only the Hub matches, so only the Hub's preview fails.
+    resources = _loaded().preview_update(
+        PREFIX_BF + "INSERT { ?resource bf:note ?x }"
+        f" WHERE {{ ?resource a bf:Hub . BIND({expression} AS ?x) }}"
+    )["resources"]
+
+    work, instance, hub = resources
+    assert work["added_count"] == instance["added_count"] == 0
+    assert hub["uri"] == HUB
+    assert hub["error"].startswith("The update failed: ")
+    assert "added_count" not in hub
+
+
+def test_preview_with_nothing_loaded() -> None:
+    assert _graph().preview_update(RETITLE) == {"resources": []}
