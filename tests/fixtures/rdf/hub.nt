@@ -1,0 +1,7 @@
+_:N2dc6c6dde8b14d1291265f3c476554eb <http://id.loc.gov/ontologies/bibframe/associatedResource> <https://bcld.info/works/b38bb359-4468-46d5-85e6-4bf9442432d5> .
+<https://bcld.info/hubs/69bf898e-12dc-4fe7-938c-540c0575185a> <http://id.loc.gov/ontologies/bibframe/relation> _:N2dc6c6dde8b14d1291265f3c476554eb .
+_:Nde2b48c282e5437d96e836cdfca9c3e6 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://id.loc.gov/ontologies/bibframe/Title> .
+<https://bcld.info/hubs/69bf898e-12dc-4fe7-938c-540c0575185a> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://id.loc.gov/ontologies/bibframe/Hub> .
+<https://bcld.info/hubs/69bf898e-12dc-4fe7-938c-540c0575185a> <http://id.loc.gov/ontologies/bibframe/title> _:Nde2b48c282e5437d96e836cdfca9c3e6 .
+_:N2dc6c6dde8b14d1291265f3c476554eb <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://id.loc.gov/ontologies/bibframe/Relation> .
+_:Nde2b48c282e5437d96e836cdfca9c3e6 <http://id.loc.gov/ontologies/bibframe/mainTitle> "Hip, hip, hooray! Every day is a holiday!"@en .

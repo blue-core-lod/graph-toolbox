@@ -1,0 +1,68 @@
+[
+  {
+    "@id": "https://bcld.info/works/b38bb359-4468-46d5-85e6-4bf9442432d5",
+    "@type": [
+      "http://id.loc.gov/ontologies/bibframe/Work"
+    ],
+    "http://id.loc.gov/ontologies/bibframe/contribution": [
+      {
+        "@id": "_:Ncc0ebff54e04493381305261bc02ce59"
+      }
+    ],
+    "http://id.loc.gov/ontologies/bibframe/hasInstance": [
+      {
+        "@id": "https://bcld.info/instances/3dbdedd4-c280-48f7-bd3e-598fed773321"
+      }
+    ],
+    "http://id.loc.gov/ontologies/bibframe/subject": [
+      {
+        "@id": "_:N57ccb0bee0d045f4a4671d5ac9b3adb2"
+      }
+    ],
+    "http://id.loc.gov/ontologies/bibframe/title": [
+      {
+        "@id": "_:N1a2813c595d842bab1c3360faf4da03d"
+      }
+    ]
+  },
+  {
+    "@id": "_:N1a2813c595d842bab1c3360faf4da03d",
+    "@type": [
+      "http://id.loc.gov/ontologies/bibframe/Title"
+    ],
+    "http://id.loc.gov/ontologies/bibframe/mainTitle": [
+      {
+        "@language": "en",
+        "@value": "Hip, hip, hooray! Every day is a holiday!"
+      }
+    ]
+  },
+  {
+    "@id": "_:Ncc0ebff54e04493381305261bc02ce59",
+    "@type": [
+      "http://id.loc.gov/ontologies/bibframe/Contribution"
+    ],
+    "http://id.loc.gov/ontologies/bibframe/agent": [
+      {
+        "@id": "http://id.loc.gov/rwo/agents/n85064710"
+      }
+    ],
+    "http://id.loc.gov/ontologies/bibframe/role": [
+      {
+        "@id": "http://id.loc.gov/vocabulary/relators/aut"
+      }
+    ]
+  },
+  {
+    "@id": "_:N57ccb0bee0d045f4a4671d5ac9b3adb2",
+    "@type": [
+      "http://id.loc.gov/ontologies/bibframe/Topic"
+    ],
+    "http://www.w3.org/2000/01/rdf-schema#label": [
+      {
+        "@language": "en",
+        "@value": "Holidays--Fiction"
+      }
+    ]
+  }
+]

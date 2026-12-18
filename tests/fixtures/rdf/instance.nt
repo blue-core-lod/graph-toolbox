@@ -1,0 +1,8 @@
+_:Nd00f5b88b8a345fab0af23cf35255562 <http://id.loc.gov/ontologies/bibframe/mainTitle> "Hip, hip, hooray! Every day is a holiday!"@en .
+_:N90dfb54fe9104036bfe3b7a57a83ae0d <http://www.w3.org/1999/02/22-rdf-syntax-ns#value> "0063290146" .
+<https://bcld.info/instances/3dbdedd4-c280-48f7-bd3e-598fed773321> <http://id.loc.gov/ontologies/bibframe/title> _:Nd00f5b88b8a345fab0af23cf35255562 .
+<https://bcld.info/instances/3dbdedd4-c280-48f7-bd3e-598fed773321> <http://id.loc.gov/ontologies/bibframe/instanceOf> <https://bcld.info/works/b38bb359-4468-46d5-85e6-4bf9442432d5> .
+<https://bcld.info/instances/3dbdedd4-c280-48f7-bd3e-598fed773321> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://id.loc.gov/ontologies/bibframe/Instance> .
+_:N90dfb54fe9104036bfe3b7a57a83ae0d <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://id.loc.gov/ontologies/bibframe/Isbn> .
+<https://bcld.info/instances/3dbdedd4-c280-48f7-bd3e-598fed773321> <http://id.loc.gov/ontologies/bibframe/identifiedBy> _:N90dfb54fe9104036bfe3b7a57a83ae0d .
+_:Nd00f5b88b8a345fab0af23cf35255562 <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <http://id.loc.gov/ontologies/bibframe/Title> .

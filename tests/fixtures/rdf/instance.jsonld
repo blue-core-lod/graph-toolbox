@@ -1,0 +1,46 @@
+[
+  {
+    "@id": "https://bcld.info/instances/3dbdedd4-c280-48f7-bd3e-598fed773321",
+    "@type": [
+      "http://id.loc.gov/ontologies/bibframe/Instance"
+    ],
+    "http://id.loc.gov/ontologies/bibframe/identifiedBy": [
+      {
+        "@id": "_:N90dfb54fe9104036bfe3b7a57a83ae0d"
+      }
+    ],
+    "http://id.loc.gov/ontologies/bibframe/instanceOf": [
+      {
+        "@id": "https://bcld.info/works/b38bb359-4468-46d5-85e6-4bf9442432d5"
+      }
+    ],
+    "http://id.loc.gov/ontologies/bibframe/title": [
+      {
+        "@id": "_:Nd00f5b88b8a345fab0af23cf35255562"
+      }
+    ]
+  },
+  {
+    "@id": "_:Nd00f5b88b8a345fab0af23cf35255562",
+    "@type": [
+      "http://id.loc.gov/ontologies/bibframe/Title"
+    ],
+    "http://id.loc.gov/ontologies/bibframe/mainTitle": [
+      {
+        "@language": "en",
+        "@value": "Hip, hip, hooray! Every day is a holiday!"
+      }
+    ]
+  },
+  {
+    "@id": "_:N90dfb54fe9104036bfe3b7a57a83ae0d",
+    "@type": [
+      "http://id.loc.gov/ontologies/bibframe/Isbn"
+    ],
+    "http://www.w3.org/1999/02/22-rdf-syntax-ns#value": [
+      {
+        "@value": "0063290146"
+      }
+    ]
+  }
+]
