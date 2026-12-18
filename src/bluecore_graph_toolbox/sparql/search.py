@@ -3,8 +3,9 @@
 Search runs on the server, against the deployment's Blue Core API. SPARQL
 never does: the page loads the resources it wants into a local graph in the
 browser and queries that. A search result therefore carries links, not RDF.
-``load_href`` fetches the resource's RDF through the Toolbox, and
-``view_href`` opens its public Blue Core page.
+Both links are the resource's public Blue Core URI: the page fetches
+``load_href`` itself with an RDF ``Accept`` header, and ``view_href`` opens
+the HTML page. RDF never passes through the Toolbox.
 """
 
 from __future__ import annotations
@@ -13,12 +14,9 @@ import math
 import uuid
 from typing import Any, Literal
 
-import bluecore_airflow_common as common
 from bluecore_airflow_common.integration.errors import BadUpstreamResponse
 from bluecore_client import BluecoreClient
 from pydantic import BaseModel
-
-from bluecore_graph_toolbox import deps
 
 EntityKind = Literal["works", "instances", "hubs"]
 SearchType = Literal["all", "works", "instances", "hubs"]
@@ -120,20 +118,19 @@ def search_result(item: Any, public_url: str) -> SearchResult | None:
         uri=uri,
         entity_type=kind,
         uuid=resource_id,
-        load_href=load_href(kind, resource_id),
-        view_href=f"{public_url}/{kind}/{resource_id}",
+        load_href=load_href(public_url, kind, resource_id),
+        view_href=public_page,
     )
 
 
-def load_href(kind: EntityKind, resource_id: str) -> str:
-    """Where the browser fetches a resource's RDF, through the Toolbox.
+def load_href(public_url: str, kind: EntityKind, resource_id: str) -> str:
+    """Where the browser fetches a resource's RDF: its public Blue Core URI.
 
-    "/sparql" is the router's prefix in ``sparql/routes.py``.
+    Blue Core GETs are public and negotiate the RDF format from ``Accept``,
+    so the page fetches this directly. It's built from the deployment's
+    public URL and the checked UUID, never from upstream data.
     """
-    return (
-        f"{common.airflow_root_path()}{deps.URL_PREFIX}"
-        f"/sparql/resources/{kind}/{resource_id}"
-    )
+    return f"{public_url}/{kind}/{resource_id}"
 
 
 def title_of(data: Any, uri: str) -> str:

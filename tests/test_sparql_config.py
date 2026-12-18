@@ -24,7 +24,7 @@ def test_config_sends_the_limits(signed_in_client: TestClient) -> None:
         "bulk_update_suffixes": [".csv"],
         "max_bulk_update_bytes": limits.MAX_BULK_UPDATE_BYTES,
         "max_bulk_update_uris": limits.MAX_BULK_UPDATE_URIS,
-        "rdf_formats": ["turtle", "json-ld", "n-triples"],
+        "rdf_formats": ["turtle", "json-ld", "n-triples", "xml"],
         "entity_kinds": ["works", "instances", "hubs"],
         "ai_search": False,
     }

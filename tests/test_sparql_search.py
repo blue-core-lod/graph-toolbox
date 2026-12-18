@@ -197,7 +197,7 @@ def test_search_allows_the_cap(
 
 
 def test_search_returns_results_with_links(
-    signed_in_client: TestClient, blue_core: respx.MockRouter, root_path: str
+    signed_in_client: TestClient, blue_core: respx.MockRouter
 ) -> None:
     blue_core["search"].respond(
         json=envelope([work(title={"@type": "Title", "mainTitle": "Le mal joli"})], 1)
@@ -213,7 +213,7 @@ def test_search_returns_results_with_links(
             "uri": f"{SETTINGS.public_url}/works/{WORK_UUID}",
             "entity_type": "works",
             "uuid": WORK_UUID,
-            "load_href": f"{root_path}/graph-toolbox/sparql/resources/works/{WORK_UUID}",
+            "load_href": f"{SETTINGS.public_url}/works/{WORK_UUID}",
             "view_href": f"{SETTINGS.public_url}/works/{WORK_UUID}",
         }
     ]
@@ -269,7 +269,7 @@ def test_search_leaves_out_results_the_page_could_not_load(
 
 
 def test_search_builds_links_from_the_uuid_not_the_upstream_uri(
-    signed_in_client: TestClient, blue_core: respx.MockRouter, root_path: str
+    signed_in_client: TestClient, blue_core: respx.MockRouter
 ) -> None:
     # No title, so the title falls back to the URI as well.
     record = {**work(), "uri": "http://bc-api.internal.test/works/elsewhere"}
@@ -279,9 +279,7 @@ def test_search_builds_links_from_the_uuid_not_the_upstream_uri(
 
     (result,) = response.json()["results"]
     public_page = f"{SETTINGS.public_url}/works/{WORK_UUID}"
-    assert result["load_href"] == (
-        f"{root_path}/graph-toolbox/sparql/resources/works/{WORK_UUID}"
-    )
+    assert result["load_href"] == public_page
     assert result["view_href"] == public_page
     assert result["uri"] == public_page
     assert result["title"] == public_page
