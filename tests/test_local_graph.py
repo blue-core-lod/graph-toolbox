@@ -30,6 +30,9 @@ WORK = "https://bcld.info/works/b38bb359-4468-46d5-85e6-4bf9442432d5"
 INSTANCE = "https://bcld.info/instances/3dbdedd4-c280-48f7-bd3e-598fed773321"
 HUB = "https://bcld.info/hubs/69bf898e-12dc-4fe7-938c-540c0575185a"
 
+# Common Prefix for SPARQL queries
+PREFIX_BF = f"PREFIX bf: <{BF}>\n"
+
 # Each fixture's URI and the number of triples in it.
 RESOURCES = {"work": (WORK, 12), "instance": (INSTANCE, 9), "hub": (HUB, 7)}
 
@@ -66,12 +69,14 @@ def _read(name: str, ext: str = "ttl") -> str:
 def _graph(
     max_resources: int = limits.MAX_GRAPH_RESOURCES,
     max_triples: int = limits.MAX_GRAPH_TRIPLES,
+    max_rows: int = limits.MAX_RESULT_ROWS,
 ) -> local_graph.LocalGraph:
     """A graph with the Toolbox's limits and a clock that counts loads."""
     ticks = itertools.count(1)
     return local_graph.LocalGraph(
         max_resources=max_resources,
         max_triples=max_triples,
+        max_rows=max_rows,
         now=lambda: f"tick-{next(ticks)}",
     )
 
@@ -222,6 +227,95 @@ def test_the_triple_limit_counts_only_new_triples() -> None:
     assert graph.scope["sources"] == [WORK, INSTANCE]
 
 
+# ---- Refused queries -----------------------------------------------------
+
+SERVICE = "SERVICE <https://example.org/sparql> { ?a ?b ?c }"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"SELECT * WHERE {{ {SERVICE} }}",
+        f"SELECT * WHERE {{ ?s ?p ?o OPTIONAL {{ {SERVICE} }} }}",
+        f"SELECT * WHERE {{ ?s ?p ?o FILTER EXISTS {{ {SERVICE} }} }}",
+        f"SELECT * WHERE {{ {{ SELECT ?a WHERE {{ {SERVICE} }} }} }}",
+        "SELECT * WHERE { SERVICE SILENT <https://example.org/sparql> { ?a ?b ?c } }",
+        f"CONSTRUCT {{ ?a ?b ?c }} WHERE {{ {SERVICE} }}",
+    ],
+    ids=["plain", "optional", "filter-exists", "subquery", "silent", "construct"],
+)
+def test_service_is_refused(text: str) -> None:
+    with pytest.raises(local_graph.QueryError, match="SERVICE isn't allowed"):
+        _loaded().query(text)
+
+
+def test_service_in_a_string_is_not_refused() -> None:
+    result = _loaded().query('ASK { ?s ?p "SERVICE" }')
+
+    assert result["boolean"] is False
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"INSERT DATA {{ <{WORK}> <{BF}note> 'x' }}",
+        f"DELETE WHERE {{ <{WORK}> ?p ?o }}",
+        PREFIX_BF + "DELETE { ?s bf:title ?t } WHERE { ?s bf:title ?t }",
+        "CLEAR ALL",
+    ],
+    ids=["insert-data", "delete-where", "delete-insert", "clear"],
+)
+def test_update_is_refused_and_leaves_the_graph_unchanged(text: str) -> None:
+    graph = _loaded()
+    before = graph.scope
+
+    with pytest.raises(local_graph.QueryError, match="This is an UPDATE"):
+        graph.query(text)
+
+    assert graph.scope == before
+
+
+@pytest.mark.parametrize("text", ["", "   \n\t"])
+def test_blank_text_asks_for_a_query(text: str) -> None:
+    with pytest.raises(local_graph.QueryError, match="Enter a query"):
+        _loaded().query(text)
+
+
+def test_a_parse_error_says_where() -> None:
+    with pytest.raises(local_graph.QueryError) as caught:
+        _loaded().query("SELECT ?s\nWHERE { ?s ?p }")
+
+    message = str(caught.value)
+    assert message.startswith("This isn't a valid query, at line 2, column ")
+    assert isinstance(caught.value.__cause__, local_graph.ParseException)
+
+
+# ---- Result limit --------------------------------------------------------
+
+ALL_TRIPLES_QUERY = "SELECT * WHERE { ?s ?p ?o }"
+
+
+def test_rows_stop_at_the_limit() -> None:
+    result = _loaded(max_rows=5).query(ALL_TRIPLES_QUERY)
+
+    assert len(result["rows"]) == 5
+    assert result["truncated"] is True
+
+
+def test_rows_exactly_at_the_limit_are_not_truncated() -> None:
+    result = _loaded(max_rows=28).query(ALL_TRIPLES_QUERY)
+
+    assert len(result["rows"]) == 28
+    assert result["truncated"] is False
+
+
+def test_construct_triples_stop_at_the_limit() -> None:
+    result = _loaded(max_rows=5).query("CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }")
+
+    assert result["triples"] == 5
+    assert result["truncated"] is True
+
+
 # ---- Scope ---------------------------------------------------------------
 
 
@@ -327,3 +421,98 @@ def test_summary_counts_zero_types_as_empty_not_none() -> None:
 
     assert summary["entity_types"]["value"] == {}
     assert summary["triples"]["value"] == 1
+
+
+# ---- Queries -------------------------------------------------------------
+
+XSD = "http://www.w3.org/2001/XMLSchema#"
+TITLE = "Hip, hip, hooray! Every day is a holiday!"
+
+
+def _loaded(max_rows: int = limits.MAX_RESULT_ROWS) -> local_graph.LocalGraph:
+    graph = _graph(max_rows=max_rows)
+    _load_all(graph)
+    return graph
+
+
+def test_select_returns_vars_and_rows() -> None:
+    result = _loaded().query(
+        PREFIX_BF + "SELECT ?work ?instance WHERE { ?work bf:hasInstance ?instance }"
+    )
+
+    assert result == {
+        "form": "select",
+        "vars": ["work", "instance"],
+        "rows": [
+            {
+                "work": {"type": "uri", "value": WORK},
+                "instance": {"type": "uri", "value": INSTANCE},
+            }
+        ],
+        "truncated": False,
+    }
+
+
+def test_select_gives_each_kind_of_term() -> None:
+    result = _loaded().query(
+        PREFIX_BF + "SELECT ?title ?label ?count WHERE {"
+        f" <{HUB}> bf:title ?title . ?title bf:mainTitle ?label ."
+        " { SELECT (COUNT(*) AS ?count) WHERE { ?s ?p ?o } } }"
+    )
+
+    (row,) = result["rows"]
+    assert row["title"]["type"] == "bnode"
+    assert row["label"] == {"type": "literal", "value": TITLE, "xml:lang": "en"}
+    assert row["count"] == {
+        "type": "literal",
+        "value": "28",
+        "datatype": f"{XSD}integer",
+    }
+
+
+def test_select_leaves_out_unbound_variables() -> None:
+    result = _loaded().query(
+        PREFIX_BF + "SELECT ?s ?instance WHERE {"
+        " ?s a bf:Hub OPTIONAL { ?s bf:hasInstance ?instance } }"
+    )
+
+    assert result["vars"] == ["s", "instance"]
+    assert result["rows"] == [{"s": {"type": "uri", "value": HUB}}]
+
+
+def test_ask() -> None:
+    graph = _loaded()
+
+    assert graph.query(PREFIX_BF + "ASK { ?s a bf:Hub }") == {
+        "form": "ask",
+        "boolean": True,
+    }
+    assert graph.query(PREFIX_BF + "ASK { ?s a bf:Agent }")["boolean"] is False
+
+
+def test_construct_returns_turtle() -> None:
+    result = _loaded().query(
+        PREFIX_BF + "CONSTRUCT { ?work bf:hasInstance ?instance }"
+        " WHERE { ?work bf:hasInstance ?instance }"
+    )
+
+    assert result["form"] == "construct"
+    assert result["triples"] == 1
+    assert result["truncated"] is False
+    parsed = local_graph.Graph().parse(data=result["turtle"], format="turtle")
+    assert len(parsed) == 1
+
+
+def test_describe_returns_turtle() -> None:
+    result = _loaded().query(f"DESCRIBE <{HUB}>")
+
+    assert result["form"] == "describe"
+    assert result["triples"] > 0
+    assert HUB in result["turtle"]
+
+
+def test_an_empty_graph_can_be_queried() -> None:
+    result = _graph().query("SELECT * WHERE { ?s ?p ?o }")
+
+    assert result["rows"] == []
+    assert result["truncated"] is False
